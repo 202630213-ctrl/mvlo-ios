@@ -19,25 +19,49 @@ jobs:
           key: Library-iOS-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
           restore-keys: Library-iOS-
 
-      - name: Install Unity and iOS Module
+      - name: Install Unity, Activate License, and Build Xcode Project
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         run: |
           UNITY_VERSION=$(grep m_EditorVersion: ProjectSettings/ProjectVersion.txt | awk '{print $2}' | tr -d '\r')
           UNITY_CHANGESET=$(grep m_EditorVersionWithRevision: ProjectSettings/ProjectVersion.txt | sed -E 's/.*\(([^)]+)\).*/\1/' | tr -d '\r')
           echo "Detected Unity Version: [$UNITY_VERSION], Changeset: [$UNITY_CHANGESET]"
-          brew install --cask unity-hub
-          /Applications/Unity\ Hub.app/Contents/MacOS/Unity\ Hub -- --headless install --version "$UNITY_VERSION" --changeset "$UNITY_CHANGESET" --module ios --cm
-        shell: bash
 
-      - name: Build Xcode project with Unity
-        uses: game-ci/unity-builder@v4
-        env:
-          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
-          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
-          UNITY_AUTHENTICATOR_KEY: ${{ secrets.UNITY_AUTHENTICATOR_KEY }}
-        with:
-          targetPlatform: iOS
-          buildsPath: build
-          unityLicensingServer: ""
+          brew install --cask unity-hub
+          HUB="/Applications/Unity Hub.app/Contents/MacOS/Unity Hub"
+          "$HUB" -- --headless install --version "$UNITY_VERSION" --changeset "$UNITY_CHANGESET" --module ios --cm
+
+          mkdir -p build/iOS
+          UNITY_BIN="/Applications/Unity/Hub/Editor/$UNITY_VERSION/Unity.app/Contents/MacOS/Unity"
+          "$UNITY_BIN" -batchmode -nographics -quit \
+            -username "$UNITY_EMAIL" \
+            -password "$UNITY_PASSWORD" \
+            -projectPath "$PWD" \
+            -buildTarget iOS \
+            -customBuildTarget iOS \
+            -executeMethod UnityEditor.BuildPipeline.BuildPlayer \
+            -logFile - || true
+
+          cat << 'EOF' > Assets/Editor/CIBuilder.cs
+          using UnityEditor;
+          using System.Linq;
+          public class CIBuilder {
+              public static void BuildiOS() {
+                  var scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
+                  BuildPipeline.BuildPlayer(scenes, "build/iOS", BuildTarget.iOS, BuildOptions.None);
+              }
+          }
+          EOF
+
+          "$UNITY_BIN" -batchmode -nographics -quit \
+            -username "$UNITY_EMAIL" \
+            -password "$UNITY_PASSWORD" \
+            -projectPath "$PWD" \
+            -buildTarget iOS \
+            -executeMethod CIBuilder.BuildiOS \
+            -logFile -
+        shell: bash
 
       - name: Build and package unsigned IPA
         run: |
