@@ -19,18 +19,24 @@ jobs:
           key: Library-iOS-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
           restore-keys: Library-iOS-
 
-      - name: Activate Unity License
-        uses: game-ci/unity-activate@v2
-        with:
-          unity-email: ${{ secrets.UNITY_EMAIL }}
-          unity-password: ${{ secrets.UNITY_PASSWORD }}
-          unity-authenticator-key: ${{ secrets.UNITY_AUTHENTICATOR_KEY }}
+      - name: Install Unity and Activate Personal License
+        run: |
+          UNITY_VERSION=$(grep m_EditorVersion ProjectSettings/ProjectVersion.txt | awk '{print $2}')
+          echo "Detected Unity Version: $UNITY_VERSION"
+          brew install --cask unity-hub
+          /Applications/Unity\ Hub.app/Contents/MacOS/Unity\ Hub -- --headless install --version $UNITY_VERSION --module ios --cm
+        shell: bash
 
       - name: Build Xcode project with Unity
         uses: game-ci/unity-builder@v4
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_AUTHENTICATOR_KEY: ${{ secrets.UNITY_AUTHENTICATOR_KEY }}
         with:
           targetPlatform: iOS
           buildsPath: build
+          unityLicensingServer: ""
 
       - name: Build and package unsigned IPA
         run: |
