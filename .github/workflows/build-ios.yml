@@ -19,12 +19,13 @@ jobs:
           key: Library-iOS-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
           restore-keys: Library-iOS-
 
-      - name: Install Unity and Activate Personal License
+      - name: Install Unity and iOS Module
         run: |
-          UNITY_VERSION=$(grep m_EditorVersion ProjectSettings/ProjectVersion.txt | awk '{print $2}')
-          echo "Detected Unity Version: $UNITY_VERSION"
+          UNITY_VERSION=$(grep m_EditorVersion: ProjectSettings/ProjectVersion.txt | awk '{print $2}' | tr -d '\r')
+          UNITY_CHANGESET=$(grep m_EditorVersionWithRevision: ProjectSettings/ProjectVersion.txt | sed -E 's/.*\(([^)]+)\).*/\1/' | tr -d '\r')
+          echo "Detected Unity Version: [$UNITY_VERSION], Changeset: [$UNITY_CHANGESET]"
           brew install --cask unity-hub
-          /Applications/Unity\ Hub.app/Contents/MacOS/Unity\ Hub -- --headless install --version $UNITY_VERSION --module ios --cm
+          /Applications/Unity\ Hub.app/Contents/MacOS/Unity\ Hub -- --headless install --version "$UNITY_VERSION" --changeset "$UNITY_CHANGESET" --module ios --cm
         shell: bash
 
       - name: Build Xcode project with Unity
