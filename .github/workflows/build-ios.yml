@@ -246,7 +246,7 @@ jobs:
 
               private static void BuildOverlayInCurrentScene()
               {
-                  if (UnityEngine.Object.FindObjectOfType<EventSystem>() == null)
+                  if (UnityEngine.Object.FindAnyObjectByType<EventSystem>() == null)
                   {
                       var es = new GameObject("EventSystem");
                       es.AddComponent<EventSystem>();
@@ -395,11 +395,21 @@ jobs:
           EOF
 
           UNITY_BIN="/Applications/Unity/Hub/Editor/$UNITY_VERSION/Unity.app/Contents/MacOS/Unity"
+          UNITY_LOG="/tmp/unity_build.log"
+          set +e
           "$UNITY_BIN" -batchmode -nographics -quit \
             -projectPath "$PWD" \
             -buildTarget iOS \
             -executeMethod CIBuilder.BuildiOS \
-            -logFile -
+            -logFile "$UNITY_LOG"
+          EXIT_CODE=$?
+          set -e
+          cat "$UNITY_LOG"
+          if [ "$EXIT_CODE" -ne 0 ]; then
+            echo "=== COMPILER / BUILD ERRORS ==="
+            grep -E "\.cs\([0-9]+,[0-9]+\): error CS|error " "$UNITY_LOG" || true
+            exit "$EXIT_CODE"
+          fi
         shell: bash
 
       - name: Build and package unsigned IPA
