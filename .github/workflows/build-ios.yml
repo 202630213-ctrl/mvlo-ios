@@ -32,17 +32,10 @@ jobs:
           HUB="/Applications/Unity Hub.app/Contents/MacOS/Unity Hub"
           "$HUB" -- --headless install --version "$UNITY_VERSION" --changeset "$UNITY_CHANGESET" --module ios --cm
 
-          mkdir -p build/iOS
-          UNITY_BIN="/Applications/Unity/Hub/Editor/$UNITY_VERSION/Unity.app/Contents/MacOS/Unity"
-          "$UNITY_BIN" -batchmode -nographics -quit \
-            -username "$UNITY_EMAIL" \
-            -password "$UNITY_PASSWORD" \
-            -projectPath "$PWD" \
-            -buildTarget iOS \
-            -customBuildTarget iOS \
-            -executeMethod UnityEditor.BuildPipeline.BuildPlayer \
-            -logFile - || true
+          LIC_CLIENT="/Applications/Unity/Hub/Editor/$UNITY_VERSION/Unity.app/Contents/Helpers/UnityLicensingClient.app/Contents/MacOS/Unity.Licensing.Client"
+          "$LIC_CLIENT" --acquire-personal-license --username "$UNITY_EMAIL" --password "$UNITY_PASSWORD"
 
+          mkdir -p Assets/Editor build/iOS
           cat << 'EOF' > Assets/Editor/CIBuilder.cs
           using UnityEditor;
           using System.Linq;
@@ -54,9 +47,8 @@ jobs:
           }
           EOF
 
+          UNITY_BIN="/Applications/Unity/Hub/Editor/$UNITY_VERSION/Unity.app/Contents/MacOS/Unity"
           "$UNITY_BIN" -batchmode -nographics -quit \
-            -username "$UNITY_EMAIL" \
-            -password "$UNITY_PASSWORD" \
             -projectPath "$PWD" \
             -buildTarget iOS \
             -executeMethod CIBuilder.BuildiOS \
