@@ -40,10 +40,10 @@ jobs:
           # Discord 네이티브 플러그인 제거
           find Assets/Plugins -iname "*discord*" -exec rm -rf {} + 2>/dev/null || true
 
-          mkdir -p Assets/Editor build/iOS
+          mkdir -p Assets/Scripts Assets/Editor build/iOS
 
-          # 1) 터치 -> WASD / Shift / Space / T / Esc 키보드 에뮬레이터 + 씬 로드 시 자동 UI 생성
-          cat << 'EOF' > Assets/Editor/TouchKeyboardEmulatorRuntime.cs
+          # 1) 실제 iOS 빌드에 포함되는 런타임 스크립트 (Assets/Scripts에 위치해야 함)
+          cat << 'EOF' > Assets/Scripts/TouchKeyboardEmulatorRuntime.cs
           using System;
           using System.Collections.Generic;
           using UnityEngine;
@@ -247,6 +247,7 @@ jobs:
                   if (UnityEngine.Object.FindAnyObjectByType<EventSystem>() == null)
                   {
                       var es = new GameObject("EventSystem");
+                      UnityEngine.Object.DontDestroyOnLoad(es);
                       es.AddComponent<EventSystem>();
                       es.AddComponent<StandaloneInputModule>();
                   }
@@ -257,7 +258,7 @@ jobs:
                   UnityEngine.Object.DontDestroyOnLoad(canvasGo);
                   var canvas = canvasGo.AddComponent<Canvas>();
                   canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-                  canvas.sortingOrder = 999;
+                  canvas.sortingOrder = 32767;
 
                   var scaler = canvasGo.AddComponent<CanvasScaler>();
                   scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
@@ -345,8 +346,10 @@ jobs:
           python3 - << 'PY'
           import glob, re
 
+          patched_count = 0
           for path in glob.glob("Assets/**/*.cs", recursive=True):
-              if "TouchKeyboardEmulatorRuntime.cs" in path or "CIBuilder.cs" in path:
+              norm = path.replace("\\", "/")
+              if "/Editor/" in norm or "/Plugins/" in norm or norm.endswith("TouchKeyboardEmulatorRuntime.cs"):
                   continue
               with open(path, "r", encoding="utf-8", errors="ignore") as f:
                   src = f.read()
@@ -369,10 +372,12 @@ jobs:
               if src != orig:
                   with open(path, "w", encoding="utf-8") as f:
                       f.write(src)
+                  patched_count += 1
                   print("Patched:", path)
+          print("Total patched files:", patched_count)
           PY
 
-          # 3) 씬 파일 수정 없이 바로 iOS 빌드
+          # 3) iOS 빌드
           cat << 'EOF' > Assets/Editor/CIBuilder.cs
           using UnityEditor;
           using System.Linq;
