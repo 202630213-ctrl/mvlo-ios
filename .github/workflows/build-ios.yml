@@ -37,8 +37,8 @@ jobs:
           LIC_CLIENT="/Applications/Unity/Hub/Editor/$UNITY_VERSION/Unity.app/Contents/Helpers/UnityLicensingClient.app/Contents/MacOS/Unity.Licensing.Client"
           "$LIC_CLIENT" --activate-all --include-personal --username "$UNITY_EMAIL" --password "$UNITY_PASSWORD"
 
-          # 모바일에서 쓰지 않는 Discord 플러그인/스크립트 정리 (중복 플러그인 충돌 방지)
-          find Assets -iname "*discord*" -exec rm -rf {} + 2>/dev/null || true
+          # Discord 네이티브 플러그인(.bundle, .dylib, .dll, .so)만 제거
+          find Assets/Plugins -iname "*discord*" -exec rm -rf {} + 2>/dev/null || true
 
           mkdir -p Assets/Editor build/iOS
 
@@ -407,8 +407,8 @@ jobs:
           set -e
           cat "$UNITY_LOG"
           if [ "$EXIT_CODE" -ne 0 ]; then
-            echo "=== COMPILER / BUILD ERRORS ==="
-            grep -E "\.cs\([0-9]+,[0-9]+\): error CS|error " "$UNITY_LOG" || true
+            echo "=== LAST 60 LINES OF UNITY LOG ==="
+            tail -n 60 "$UNITY_LOG" || true
             exit "$EXIT_CODE"
           fi
         shell: bash
