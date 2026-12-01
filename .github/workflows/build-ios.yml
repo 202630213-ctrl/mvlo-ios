@@ -20,7 +20,7 @@ jobs:
           key: Library-iOS-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
           restore-keys: Library-iOS-
 
-      - name: Install Unity, Activate License, and Build Xcode Project
+      - name: Install Unity, Activate License, Inject Touch Emulator, and Build Xcode Project
         env:
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
@@ -38,6 +38,341 @@ jobs:
           "$LIC_CLIENT" --activate-all --include-personal --username "$UNITY_EMAIL" --password "$UNITY_PASSWORD"
 
           mkdir -p Assets/Editor build/iOS
+
+          # 1) 터치 -> WASD / Shift / Space / T / Esc 키보드 에뮬레이터 런타임
+          cat << 'EOF' > Assets/Editor/TouchKeyboardEmulatorRuntime.cs
+          using System;
+          using System.Collections.Generic;
+          using UnityEngine;
+          using UnityEngine.EventSystems;
+          using UnityEngine.UI;
+          using UnityEditor;
+          using UnityEditor.SceneManagement;
+
+          public static class TouchKeyEmulatorState
+          {
+              public static Vector2 StickAxis; // (-1..1, -1..1)
+              public static readonly Dictionary<KeyCode, bool> Held = new Dictionary<KeyCode, bool>
+              {
+                  { KeyCode.W, false },
+                  { KeyCode.A, false },
+                  { KeyCode.S, false },
+                  { KeyCode.D, false },
+                  { KeyCode.LeftShift, false },
+                  { KeyCode.Space, false },
+                  { KeyCode.T, false },
+                  { KeyCode.Escape, false }
+              };
+              private static readonly Dictionary<KeyCode, bool> PrevHeld = new Dictionary<KeyCode, bool>
+              {
+                  { KeyCode.W, false },
+                  { KeyCode.A, false },
+                  { KeyCode.S, false },
+                  { KeyCode.D, false },
+                  { KeyCode.LeftShift, false },
+                  { KeyCode.Space, false },
+                  { KeyCode.T, false },
+                  { KeyCode.Escape, false }
+              };
+              private static int _lastFrame = -1;
+
+              public static void EnsureFrameTick()
+              {
+                  if (_lastFrame == Time.frameCount) return;
+                  _lastFrame = Time.frameCount;
+
+                  var keys = new List<KeyCode>(Held.Keys);
+                  foreach (var k in keys)
+                  {
+                      PrevHeld[k] = Held[k];
+                  }
+
+                  float dead = 0.25f;
+                  Held[KeyCode.W] = StickAxis.y > dead;
+                  Held[KeyCode.S] = StickAxis.y < -dead;
+                  Held[KeyCode.D] = StickAxis.x > dead;
+                  Held[KeyCode.A] = StickAxis.x < -dead;
+              }
+
+              public static void SetKey(KeyCode key, bool down)
+              {
+                  EnsureFrameTick();
+                  if (key == KeyCode.Shift) key = KeyCode.LeftShift;
+                  Held[key] = down;
+              }
+
+              public static bool IsKeyHeld(KeyCode key)
+              {
+                  EnsureFrameTick();
+                  if (key == KeyCode.Shift) key = KeyCode.LeftShift;
+                  return Held.TryGetValue(key, out var v) && v;
+              }
+
+              public static bool IsKeyDown(KeyCode key)
+              {
+                  EnsureFrameTick();
+                  if (key == KeyCode.Shift) key = KeyCode.LeftShift;
+                  bool cur = Held.TryGetValue(key, out var v) && v;
+                  bool prev = PrevHeld.TryGetValue(key, out var pv) && pv;
+                  return cur && !prev;
+              }
+
+              public static bool IsKeyUp(KeyCode key)
+              {
+                  EnsureFrameTick();
+                  if (key == KeyCode.Shift) key = KeyCode.LeftShift;
+                  bool cur = Held.TryGetValue(key, out var v) && v;
+                  bool prev = PrevHeld.TryGetValue(key, out var pv) && pv;
+                  return !cur && prev;
+              }
+
+              public static float GetAxis(string axisName, float original)
+              {
+                  EnsureFrameTick();
+                  if (axisName == "Horizontal")
+                  {
+                      if (Mathf.Abs(StickAxis.x) > 0.05f) return StickAxis.x;
+                      if (IsKeyHeld(KeyCode.D)) return 1f;
+                      if (IsKeyHeld(KeyCode.A)) return -1f;
+                  }
+                  else if (axisName == "Vertical")
+                  {
+                      if (Mathf.Abs(StickAxis.y) > 0.05f) return StickAxis.y;
+                      if (IsKeyHeld(KeyCode.W)) return 1f;
+                      if (IsKeyHeld(KeyCode.S)) return -1f;
+                  }
+                  return original;
+              }
+          }
+
+          public class PixelStickControl : MonoBehaviour, IDragHandler, IPointerDownHandler, IPointerUpHandler, IPointerCancelHandler
+          {
+              public RectTransform area;
+              public float radius = 110f;
+              private int _activePointerId = int.MinValue;
+
+              public void OnPointerDown(PointerEventData eventData)
+              {
+                  if (_activePointerId != int.MinValue) return;
+                  _activePointerId = eventData.pointerId;
+                  OnDrag(eventData);
+              }
+
+              public void OnDrag(PointerEventData eventData)
+              {
+                  if (eventData.pointerId != _activePointerId || area == null) return;
+                  RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                      area, eventData.position, eventData.pressEventCamera, out Vector2 local);
+                  Vector2 clamped = Vector2.ClampMagnitude(local, radius);
+                  TouchKeyEmulatorState.StickAxis = clamped / radius;
+                  TouchKeyEmulatorState.EnsureFrameTick();
+              }
+
+              public void OnPointerUp(PointerEventData eventData)
+              {
+                  if (eventData.pointerId != _activePointerId) return;
+                  _activePointerId = int.MinValue;
+                  TouchKeyEmulatorState.StickAxis = Vector2.zero;
+                  TouchKeyEmulatorState.EnsureFrameTick();
+              }
+
+              public void OnPointerCancel(PointerEventData eventData)
+              {
+                  if (eventData.pointerId != _activePointerId) return;
+                  _activePointerId = int.MinValue;
+                  TouchKeyEmulatorState.StickAxis = Vector2.zero;
+                  TouchKeyEmulatorState.EnsureFrameTick();
+              }
+          }
+
+          public class PixelKeyButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler, IPointerCancelHandler
+          {
+              public KeyCode mappedKey = KeyCode.Space;
+              private int _activePointerId = int.MinValue;
+
+              public void OnPointerDown(PointerEventData eventData)
+              {
+                  if (_activePointerId != int.MinValue) return;
+                  _activePointerId = eventData.pointerId;
+                  TouchKeyEmulatorState.SetKey(mappedKey, true);
+              }
+
+              public void OnPointerUp(PointerEventData eventData)
+              {
+                  if (eventData.pointerId == _activePointerId)
+                  {
+                      _activePointerId = int.MinValue;
+                      TouchKeyEmulatorState.SetKey(mappedKey, false);
+                  }
+              }
+
+              public void OnPointerExit(PointerEventData eventData)
+              {
+                  if (eventData.pointerId == _activePointerId)
+                  {
+                      _activePointerId = int.MinValue;
+                      TouchKeyEmulatorState.SetKey(mappedKey, false);
+                  }
+              }
+
+              public void OnPointerCancel(PointerEventData eventData)
+              {
+                  if (eventData.pointerId == _activePointerId)
+                  {
+                      _activePointerId = int.MinValue;
+                      TouchKeyEmulatorState.SetKey(mappedKey, false);
+                  }
+              }
+          }
+
+          public static class AutoTouchUIBuilder
+          {
+              public static void InjectIntoAllScenes()
+              {
+                  var sceneGuids = AssetDatabase.FindAssets("t:Scene");
+                  foreach (var guid in sceneGuids)
+                  {
+                      var path = AssetDatabase.GUIDToAssetPath(guid);
+                      if (string.IsNullOrEmpty(path)) continue;
+                      var scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
+                      BuildOverlayInCurrentScene();
+                      EditorSceneManager.MarkSceneDirty(scene);
+                      EditorSceneManager.SaveScene(scene);
+                  }
+                  AssetDatabase.SaveAssets();
+              }
+
+              private static void BuildOverlayInCurrentScene()
+              {
+                  if (UnityEngine.Object.FindObjectOfType<EventSystem>() == null)
+                  {
+                      var es = new GameObject("EventSystem");
+                      es.AddComponent<EventSystem>();
+                      es.AddComponent<StandaloneInputModule>();
+                  }
+
+                  var existing = GameObject.Find("MobilePixelOverlayCanvas");
+                  if (existing != null) UnityEngine.Object.DestroyImmediate(existing);
+
+                  var canvasGo = new GameObject("MobilePixelOverlayCanvas");
+                  var canvas = canvasGo.AddComponent<Canvas>();
+                  canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                  canvas.sortingOrder = 999;
+
+                  var scaler = canvasGo.AddComponent<CanvasScaler>();
+                  scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+                  scaler.referenceResolution = new Vector2(1920, 1080);
+                  scaler.matchWidthOrHeight = 0.5f;
+
+                  canvasGo.AddComponent<GraphicRaycaster>();
+
+                  // 좌측 하단 스틱 (WASD)
+                  var stickRt = CreateRingButton(canvasGo.transform, "Stick_WASD", "", new Vector2(270, 270),
+                      new Vector2(0f, 0f), new Vector2(240, 230));
+                  var stickComp = stickRt.gameObject.AddComponent<PixelStickControl>();
+                  stickComp.area = stickRt;
+                  stickComp.radius = 120f;
+
+                  // 우측 상단 메뉴 버튼 (ESC = 세 줄 ≡)
+                  var escRt = CreateRingButton(canvasGo.transform, "Btn_ESC", "≡", new Vector2(190, 190),
+                      new Vector2(1f, 1f), new Vector2(-140, -140));
+                  escRt.gameObject.AddComponent<PixelKeyButton>().mappedKey = KeyCode.Escape;
+
+                  // 우측 하단 클러스터: T (위), A (좌 = Shift), B (우하 = Space)
+                  var tRt = CreateRingButton(canvasGo.transform, "Btn_T", "T", new Vector2(175, 175),
+                      new Vector2(1f, 0f), new Vector2(-240, 410));
+                  tRt.gameObject.AddComponent<PixelKeyButton>().mappedKey = KeyCode.T;
+
+                  var aRt = CreateRingButton(canvasGo.transform, "Btn_A_Shift", "A", new Vector2(180, 180),
+                      new Vector2(1f, 0f), new Vector2(-415, 255));
+                  aRt.gameObject.AddComponent<PixelKeyButton>().mappedKey = KeyCode.LeftShift;
+
+                  var bRt = CreateRingButton(canvasGo.transform, "Btn_B_Space", "B", new Vector2(180, 180),
+                      new Vector2(1f, 0f), new Vector2(-215, 165));
+                  bRt.gameObject.AddComponent<PixelKeyButton>().mappedKey = KeyCode.Space;
+              }
+
+              private static RectTransform CreateRingButton(Transform parent, string name, string label,
+                  Vector2 size, Vector2 anchor, Vector2 pos)
+              {
+                  var outer = new GameObject(name);
+                  outer.transform.SetParent(parent, false);
+                  var outerRt = outer.AddComponent<RectTransform>();
+                  outerRt.anchorMin = outerRt.anchorMax = outerRt.pivot = anchor;
+                  outerRt.anchoredPosition = pos;
+                  outerRt.sizeDelta = size;
+
+                  var outerImg = outer.AddComponent<Image>();
+                  outerImg.color = Color.black;
+
+                  var inner = new GameObject("Inner");
+                  inner.transform.SetParent(outer.transform, false);
+                  var innerRt = inner.AddComponent<RectTransform>();
+                  innerRt.anchorMin = Vector2.zero;
+                  innerRt.anchorMax = Vector2.one;
+                  innerRt.offsetMin = new Vector2(14, 14);
+                  innerRt.offsetMax = new Vector2(-14, -14);
+
+                  var innerImg = inner.AddComponent<Image>();
+                  innerImg.color = Color.white;
+                  innerImg.raycastTarget = false;
+
+                  if (!string.IsNullOrEmpty(label))
+                  {
+                      var txtGo = new GameObject("Label");
+                      txtGo.transform.SetParent(inner.transform, false);
+                      var txt = txtGo.AddComponent<Text>();
+                      txt.text = label;
+                      txt.alignment = TextAnchor.MiddleCenter;
+                      txt.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                      txt.fontSize = 84;
+                      txt.fontStyle = FontStyle.Bold;
+                      txt.color = Color.black;
+                      txt.raycastTarget = false;
+
+                      var txtRt = txtGo.GetComponent<RectTransform>();
+                      txtRt.anchorMin = Vector2.zero;
+                      txtRt.anchorMax = Vector2.one;
+                      txtRt.offsetMin = txtRt.offsetMax = Vector2.zero;
+                  }
+
+                  return outerRt;
+              }
+          }
+          EOF
+
+          # 2) 기존 스크립트의 Input.GetKey / GetKeyDown / GetKeyUp / GetAxis 호출에 터치 에뮬레이션 연결
+          python3 - << 'PY'
+          import glob, re
+
+          for path in glob.glob("Assets/**/*.cs", recursive=True):
+              if "TouchKeyboardEmulatorRuntime.cs" in path or "CIBuilder.cs" in path:
+                  continue
+              with open(path, "r", encoding="utf-8", errors="ignore") as f:
+                  src = f.read()
+
+              orig = src
+              src = re.sub(r'\bInput\.GetKeyDown\s*\(', 'TouchKeyEmulatorState.IsKeyDown(', src)
+              src = re.sub(r'\bInput\.GetKeyUp\s*\(', 'TouchKeyEmulatorState.IsKeyUp(', src)
+              src = re.sub(r'\bInput\.GetKey\s*\(', 'TouchKeyEmulatorState.IsKeyHeld(', src)
+              src = re.sub(
+                  r'\bInput\.GetAxisRaw\s*\(\s*("Horizontal"|"Vertical")\s*\)',
+                  r'TouchKeyEmulatorState.GetAxis(\1, Input.GetAxisRaw(\1))',
+                  src
+              )
+              src = re.sub(
+                  r'\bInput\.GetAxis\s*\(\s*("Horizontal"|"Vertical")\s*\)',
+                  r'TouchKeyEmulatorState.GetAxis(\1, Input.GetAxis(\1))',
+                  src
+              )
+
+              if src != orig:
+                  with open(path, "w", encoding="utf-8") as f:
+                      f.write(src)
+                  print("Patched:", path)
+          PY
+
+          # 3) 씬에 터치 UI 주입 후 iOS 빌드
           cat << 'EOF' > Assets/Editor/CIBuilder.cs
           using UnityEditor;
           using System.Linq;
@@ -46,6 +381,7 @@ jobs:
           {
               public static void BuildiOS()
               {
+                  AutoTouchUIBuilder.InjectIntoAllScenes();
                   var scenes = EditorBuildSettings.scenes
                       .Where(s => s.enabled)
                       .Select(s => s.path)
