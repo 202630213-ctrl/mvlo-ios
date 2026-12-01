@@ -159,6 +159,7 @@ jobs:
           public class PixelStickControl : MonoBehaviour, IDragHandler, IPointerDownHandler, IPointerUpHandler
           {
               public RectTransform area;
+              public Image feedbackImage;
               public float radius = 110f;
               private int _activePointerId = int.MinValue;
 
@@ -166,6 +167,7 @@ jobs:
               {
                   if (_activePointerId != int.MinValue) return;
                   _activePointerId = eventData.pointerId;
+                  if (feedbackImage != null) feedbackImage.color = new Color(0.7f, 0.7f, 0.7f, 1f);
                   OnDrag(eventData);
               }
 
@@ -193,6 +195,7 @@ jobs:
               private void ReleaseStick()
               {
                   _activePointerId = int.MinValue;
+                  if (feedbackImage != null) feedbackImage.color = Color.white;
                   TouchKeyEmulatorState.StickAxis = Vector2.zero;
                   TouchKeyEmulatorState.EnsureFrameTick();
               }
@@ -201,12 +204,14 @@ jobs:
           public class PixelKeyButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler
           {
               public KeyCode mappedKey = KeyCode.Space;
+              public Image feedbackImage;
               private int _activePointerId = int.MinValue;
 
               public void OnPointerDown(PointerEventData eventData)
               {
                   if (_activePointerId != int.MinValue) return;
                   _activePointerId = eventData.pointerId;
+                  if (feedbackImage != null) feedbackImage.color = new Color(0.7f, 0.7f, 0.7f, 1f);
                   TouchKeyEmulatorState.SetKey(mappedKey, true);
               }
 
@@ -234,6 +239,7 @@ jobs:
               private void ReleaseKey()
               {
                   _activePointerId = int.MinValue;
+                  if (feedbackImage != null) feedbackImage.color = Color.white;
                   TouchKeyEmulatorState.SetKey(mappedKey, false);
               }
           }
@@ -269,13 +275,11 @@ jobs:
                       return false;
                   }
 
-                  // 일시정지/타임스케일 0 상태에서는 조작 UI 숨김
                   if (Time.timeScale <= 0.001f)
                   {
                       return false;
                   }
 
-                  // 실제 플레이어(마리오/루이지 등) 조작 대상 존재 여부 확인
                   var allTransforms = UnityEngine.Object.FindObjectsByType<Transform>(FindObjectsSortMode.None);
                   foreach (var tr in allTransforms)
                   {
@@ -283,7 +287,6 @@ jobs:
                       string n = tr.gameObject.name.ToLowerInvariant();
                       if (n.Contains("mario") || n.Contains("luigi") || n.Contains("player"))
                       {
-                          // UI 캔버스 자식이 아닌 월드/시뮬레이션 개체인지 확인
                           if (tr.GetComponentInParent<Canvas>() == null)
                           {
                               return true;
@@ -291,7 +294,6 @@ jobs:
                       }
                   }
 
-                  // 이름 매칭이 안 되는 커스텀 레벨 씬이라도 메뉴가 아니고 활성화된 레벨 오브젝트가 있으면 표시
                   return sceneName.Contains("level") || sceneName.Contains("stage") || sceneName.Contains("game");
               }
           }
@@ -311,15 +313,36 @@ jobs:
                   EnsureOverlayExists();
               }
 
+              private static void EnsureEventSystem()
+              {
+                  var es = UnityEngine.Object.FindAnyObjectByType<EventSystem>();
+                  if (es == null)
+                  {
+                      var esGo = new GameObject("EventSystem");
+                      UnityEngine.Object.DontDestroyOnLoad(esGo);
+                      es = esGo.AddComponent<EventSystem>();
+                  }
+
+                  // 새 Input System UI 모듈이 있으면 우선 사용하고, 없으면 StandaloneInputModule 사용
+                  var inputSysUiType = Type.GetType("UnityEngine.InputSystem.UI.InputSystemUIInputModule, Unity.InputSystem");
+                  if (inputSysUiType != null)
+                  {
+                      var standalone = es.GetComponent<StandaloneInputModule>();
+                      if (standalone != null) standalone.enabled = false;
+                      if (es.GetComponent(inputSysUiType) == null)
+                      {
+                          es.gameObject.AddComponent(inputSysUiType);
+                      }
+                  }
+                  else if (es.GetComponent<StandaloneInputModule>() == null)
+                  {
+                      es.gameObject.AddComponent<StandaloneInputModule>();
+                  }
+              }
+
               private static void EnsureOverlayExists()
               {
-                  if (UnityEngine.Object.FindAnyObjectByType<EventSystem>() == null)
-                  {
-                      var es = new GameObject("EventSystem");
-                      UnityEngine.Object.DontDestroyOnLoad(es);
-                      es.AddComponent<EventSystem>();
-                      es.AddComponent<StandaloneInputModule>();
-                  }
+                  EnsureEventSystem();
 
                   if (GameObject.Find("MobilePixelOverlaySystem") != null) return;
 
@@ -341,28 +364,37 @@ jobs:
 
                   // 좌측 하단 스틱 (WASD)
                   var stickRt = CreateRingButton(canvasGo.transform, "Stick_WASD", "", new Vector2(270, 270),
-                      new Vector2(0f, 0f), new Vector2(240, 230));
+                      new Vector2(0f, 0f), new Vector2(240, 230), out var stickInner);
                   var stickComp = stickRt.gameObject.AddComponent<PixelStickControl>();
                   stickComp.area = stickRt;
+                  stickComp.feedbackImage = stickInner;
                   stickComp.radius = 120f;
 
                   // 우측 상단 메뉴 버튼 (ESC = 세 줄 ≡)
                   var escRt = CreateRingButton(canvasGo.transform, "Btn_ESC", "≡", new Vector2(190, 190),
-                      new Vector2(1f, 1f), new Vector2(-140, -140));
-                  escRt.gameObject.AddComponent<PixelKeyButton>().mappedKey = KeyCode.Escape;
+                      new Vector2(1f, 1f), new Vector2(-140, -140), out var escInner);
+                  var escComp = escRt.gameObject.AddComponent<PixelKeyButton>();
+                  escComp.mappedKey = KeyCode.Escape;
+                  escComp.feedbackImage = escInner;
 
                   // 우측 하단 클러스터: T (위), A (좌 = Shift), B (우하 = Space)
                   var tRt = CreateRingButton(canvasGo.transform, "Btn_T", "T", new Vector2(175, 175),
-                      new Vector2(1f, 0f), new Vector2(-240, 410));
-                  tRt.gameObject.AddComponent<PixelKeyButton>().mappedKey = KeyCode.T;
+                      new Vector2(1f, 0f), new Vector2(-240, 410), out var tInner);
+                  var tComp = tRt.gameObject.AddComponent<PixelKeyButton>();
+                  tComp.mappedKey = KeyCode.T;
+                  tComp.feedbackImage = tInner;
 
                   var aRt = CreateRingButton(canvasGo.transform, "Btn_A_Shift", "A", new Vector2(180, 180),
-                      new Vector2(1f, 0f), new Vector2(-415, 255));
-                  aRt.gameObject.AddComponent<PixelKeyButton>().mappedKey = KeyCode.LeftShift;
+                      new Vector2(1f, 0f), new Vector2(-415, 255), out var aInner);
+                  var aComp = aRt.gameObject.AddComponent<PixelKeyButton>();
+                  aComp.mappedKey = KeyCode.LeftShift;
+                  aComp.feedbackImage = aInner;
 
                   var bRt = CreateRingButton(canvasGo.transform, "Btn_B_Space", "B", new Vector2(180, 180),
-                      new Vector2(1f, 0f), new Vector2(-215, 165));
-                  bRt.gameObject.AddComponent<PixelKeyButton>().mappedKey = KeyCode.Space;
+                      new Vector2(1f, 0f), new Vector2(-215, 165), out var bInner);
+                  var bComp = bRt.gameObject.AddComponent<PixelKeyButton>();
+                  bComp.mappedKey = KeyCode.Space;
+                  bComp.feedbackImage = bInner;
 
                   var vis = systemGo.AddComponent<InGameVisibilityController>();
                   vis.overlayRoot = canvasGo;
@@ -370,7 +402,7 @@ jobs:
               }
 
               private static RectTransform CreateRingButton(Transform parent, string name, string label,
-                  Vector2 size, Vector2 anchor, Vector2 pos)
+                  Vector2 size, Vector2 anchor, Vector2 pos, out Image innerImg)
               {
                   var outer = new GameObject(name);
                   outer.transform.SetParent(parent, false);
@@ -390,7 +422,7 @@ jobs:
                   innerRt.offsetMin = new Vector2(14, 14);
                   innerRt.offsetMax = new Vector2(-14, -14);
 
-                  var innerImg = inner.AddComponent<Image>();
+                  innerImg = inner.AddComponent<Image>();
                   innerImg.color = Color.white;
                   innerImg.raycastTarget = false;
 
