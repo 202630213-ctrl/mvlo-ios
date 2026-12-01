@@ -1,4 +1,5 @@
 name: Build iOS IPA
+
 on:
   workflow_dispatch:
 
@@ -24,6 +25,7 @@ jobs:
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         run: |
+          set -e
           UNITY_VERSION=$(grep m_EditorVersion: ProjectSettings/ProjectVersion.txt | awk '{print $2}' | tr -d '\r')
           UNITY_CHANGESET=$(grep m_EditorVersionWithRevision: ProjectSettings/ProjectVersion.txt | sed -E 's/.*\(([^)]+)\).*/\1/' | tr -d '\r')
           echo "Detected Unity Version: [$UNITY_VERSION], Changeset: [$UNITY_CHANGESET]"
@@ -33,15 +35,22 @@ jobs:
           "$HUB" -- --headless install --version "$UNITY_VERSION" --changeset "$UNITY_CHANGESET" --module ios --cm
 
           LIC_CLIENT="/Applications/Unity/Hub/Editor/$UNITY_VERSION/Unity.app/Contents/Helpers/UnityLicensingClient.app/Contents/MacOS/Unity.Licensing.Client"
-          "$LIC_CLIENT" --acquire-personal-license --username "$UNITY_EMAIL" --password "$UNITY_PASSWORD"
+          "$LIC_CLIENT" --activate-all --include-personal --username "$UNITY_EMAIL" --password "$UNITY_PASSWORD"
 
           mkdir -p Assets/Editor build/iOS
           cat << 'EOF' > Assets/Editor/CIBuilder.cs
           using UnityEditor;
           using System.Linq;
-          public class CIBuilder {
-              public static void BuildiOS() {
-                  var scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
+
+          public class CIBuilder
+          {
+              public static void BuildiOS()
+              {
+                  var scenes = EditorBuildSettings.scenes
+                      .Where(s => s.enabled)
+                      .Select(s => s.path)
+                      .ToArray();
+
                   BuildPipeline.BuildPlayer(scenes, "build/iOS", BuildTarget.iOS, BuildOptions.None);
               }
           }
@@ -57,6 +66,7 @@ jobs:
 
       - name: Build and package unsigned IPA
         run: |
+          set -e
           cd build/iOS
           xcodebuild -project Unity-iPhone.xcodeproj \
             -scheme Unity-iPhone \
@@ -68,6 +78,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             build
 
+          rm -rf Payload
           mkdir -p Payload
           cp -r DerivedData/Build/Products/Release-iphoneos/*.app Payload/
           zip -r ../../MarioVsLuigi-Unsigned.ipa Payload
