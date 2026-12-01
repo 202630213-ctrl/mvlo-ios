@@ -145,7 +145,7 @@ jobs:
               }
           }
 
-          public class PixelStickControl : MonoBehaviour, IDragHandler, IPointerDownHandler, IPointerUpHandler, IPointerCancelHandler
+          public class PixelStickControl : MonoBehaviour, IDragHandler, IPointerDownHandler, IPointerUpHandler
           {
               public RectTransform area;
               public float radius = 110f;
@@ -171,21 +171,23 @@ jobs:
               public void OnPointerUp(PointerEventData eventData)
               {
                   if (eventData.pointerId != _activePointerId) return;
-                  _activePointerId = int.MinValue;
-                  TouchKeyEmulatorState.StickAxis = Vector2.zero;
-                  TouchKeyEmulatorState.EnsureFrameTick();
+                  ReleaseStick();
               }
 
-              public void OnPointerCancel(PointerEventData eventData)
+              private void OnDisable()
               {
-                  if (eventData.pointerId != _activePointerId) return;
+                  ReleaseStick();
+              }
+
+              private void ReleaseStick()
+              {
                   _activePointerId = int.MinValue;
                   TouchKeyEmulatorState.StickAxis = Vector2.zero;
                   TouchKeyEmulatorState.EnsureFrameTick();
               }
           }
 
-          public class PixelKeyButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler, IPointerCancelHandler
+          public class PixelKeyButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler
           {
               public KeyCode mappedKey = KeyCode.Space;
               private int _activePointerId = int.MinValue;
@@ -201,8 +203,7 @@ jobs:
               {
                   if (eventData.pointerId == _activePointerId)
                   {
-                      _activePointerId = int.MinValue;
-                      TouchKeyEmulatorState.SetKey(mappedKey, false);
+                      ReleaseKey();
                   }
               }
 
@@ -210,18 +211,19 @@ jobs:
               {
                   if (eventData.pointerId == _activePointerId)
                   {
-                      _activePointerId = int.MinValue;
-                      TouchKeyEmulatorState.SetKey(mappedKey, false);
+                      ReleaseKey();
                   }
               }
 
-              public void OnPointerCancel(PointerEventData eventData)
+              private void OnDisable()
               {
-                  if (eventData.pointerId == _activePointerId)
-                  {
-                      _activePointerId = int.MinValue;
-                      TouchKeyEmulatorState.SetKey(mappedKey, false);
-                  }
+                  ReleaseKey();
+              }
+
+              private void ReleaseKey()
+              {
+                  _activePointerId = int.MinValue;
+                  TouchKeyEmulatorState.SetKey(mappedKey, false);
               }
           }
 
