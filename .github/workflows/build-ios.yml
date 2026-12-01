@@ -37,20 +37,19 @@ jobs:
           LIC_CLIENT="/Applications/Unity/Hub/Editor/$UNITY_VERSION/Unity.app/Contents/Helpers/UnityLicensingClient.app/Contents/MacOS/Unity.Licensing.Client"
           "$LIC_CLIENT" --activate-all --include-personal --username "$UNITY_EMAIL" --password "$UNITY_PASSWORD"
 
-          # Discord 네이티브 플러그인(.bundle, .dylib, .dll, .so)만 제거
+          # Discord 네이티브 플러그인 제거
           find Assets/Plugins -iname "*discord*" -exec rm -rf {} + 2>/dev/null || true
 
           mkdir -p Assets/Editor build/iOS
 
-          # 1) 터치 -> WASD / Shift / Space / T / Esc 키보드 에뮬레이터 런타임
+          # 1) 터치 -> WASD / Shift / Space / T / Esc 키보드 에뮬레이터 + 씬 로드 시 자동 UI 생성
           cat << 'EOF' > Assets/Editor/TouchKeyboardEmulatorRuntime.cs
           using System;
           using System.Collections.Generic;
           using UnityEngine;
           using UnityEngine.EventSystems;
           using UnityEngine.UI;
-          using UnityEditor;
-          using UnityEditor.SceneManagement;
+          using UnityEngine.SceneManagement;
 
           public static class TouchKeyEmulatorState
           {
@@ -228,24 +227,22 @@ jobs:
               }
           }
 
-          public static class AutoTouchUIBuilder
+          public static class RuntimeTouchUIInjector
           {
-              public static void InjectIntoAllScenes()
+              [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+              private static void OnAfterSceneLoad()
               {
-                  var sceneGuids = AssetDatabase.FindAssets("t:Scene");
-                  foreach (var guid in sceneGuids)
-                  {
-                      var path = AssetDatabase.GUIDToAssetPath(guid);
-                      if (string.IsNullOrEmpty(path)) continue;
-                      var scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
-                      BuildOverlayInCurrentScene();
-                      EditorSceneManager.MarkSceneDirty(scene);
-                      EditorSceneManager.SaveScene(scene);
-                  }
-                  AssetDatabase.SaveAssets();
+                  SceneManager.sceneLoaded -= OnSceneLoaded;
+                  SceneManager.sceneLoaded += OnSceneLoaded;
+                  EnsureOverlayExists();
               }
 
-              private static void BuildOverlayInCurrentScene()
+              private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+              {
+                  EnsureOverlayExists();
+              }
+
+              private static void EnsureOverlayExists()
               {
                   if (UnityEngine.Object.FindAnyObjectByType<EventSystem>() == null)
                   {
@@ -254,10 +251,10 @@ jobs:
                       es.AddComponent<StandaloneInputModule>();
                   }
 
-                  var existing = GameObject.Find("MobilePixelOverlayCanvas");
-                  if (existing != null) UnityEngine.Object.DestroyImmediate(existing);
+                  if (GameObject.Find("MobilePixelOverlayCanvas") != null) return;
 
                   var canvasGo = new GameObject("MobilePixelOverlayCanvas");
+                  UnityEngine.Object.DontDestroyOnLoad(canvasGo);
                   var canvas = canvasGo.AddComponent<Canvas>();
                   canvas.renderMode = RenderMode.ScreenSpaceOverlay;
                   canvas.sortingOrder = 999;
@@ -375,7 +372,7 @@ jobs:
                   print("Patched:", path)
           PY
 
-          # 3) 씬에 터치 UI 주입 후 iOS 빌드
+          # 3) 씬 파일 수정 없이 바로 iOS 빌드
           cat << 'EOF' > Assets/Editor/CIBuilder.cs
           using UnityEditor;
           using System.Linq;
@@ -384,7 +381,6 @@ jobs:
           {
               public static void BuildiOS()
               {
-                  AutoTouchUIBuilder.InjectIntoAllScenes();
                   var scenes = EditorBuildSettings.scenes
                       .Where(s => s.enabled)
                       .Select(s => s.path)
