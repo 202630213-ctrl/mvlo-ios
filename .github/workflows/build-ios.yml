@@ -42,7 +42,7 @@ jobs:
 
           mkdir -p Assets/Scripts Assets/Editor build/iOS
 
-          # 1) 실제 iOS 빌드에 포함되는 런타임 스크립트 (Assets/Scripts에 위치해야 함)
+          # 1) 터치 -> WASD / Shift / Space / T / Esc 키보드 에뮬레이터 + 인게임 전용 자동 표시
           cat << 'EOF' > Assets/Scripts/TouchKeyboardEmulatorRuntime.cs
           using System;
           using System.Collections.Generic;
@@ -96,6 +96,17 @@ jobs:
                   Held[KeyCode.S] = StickAxis.y < -dead;
                   Held[KeyCode.D] = StickAxis.x > dead;
                   Held[KeyCode.A] = StickAxis.x < -dead;
+              }
+
+              public static void ClearAllInputs()
+              {
+                  StickAxis = Vector2.zero;
+                  var keys = new List<KeyCode>(Held.Keys);
+                  foreach (var k in keys)
+                  {
+                      Held[k] = false;
+                      PrevHeld[k] = false;
+                  }
               }
 
               public static void SetKey(KeyCode key, bool down)
@@ -227,6 +238,64 @@ jobs:
               }
           }
 
+          public class InGameVisibilityController : MonoBehaviour
+          {
+              public GameObject overlayRoot;
+
+              private void Update()
+              {
+                  if (overlayRoot == null) return;
+                  bool shouldShow = IsInControllableGameplay();
+                  if (overlayRoot.activeSelf != shouldShow)
+                  {
+                      overlayRoot.SetActive(shouldShow);
+                      if (!shouldShow)
+                      {
+                          TouchKeyEmulatorState.ClearAllInputs();
+                      }
+                  }
+              }
+
+              private bool IsInControllableGameplay()
+              {
+                  string sceneName = SceneManager.GetActiveScene().name.ToLowerInvariant();
+                  if (string.IsNullOrEmpty(sceneName) ||
+                      sceneName.Contains("menu") ||
+                      sceneName.Contains("title") ||
+                      sceneName.Contains("lobby") ||
+                      sceneName.Contains("loading") ||
+                      sceneName.Contains("boot"))
+                  {
+                      return false;
+                  }
+
+                  // 일시정지/타임스케일 0 상태에서는 조작 UI 숨김
+                  if (Time.timeScale <= 0.001f)
+                  {
+                      return false;
+                  }
+
+                  // 실제 플레이어(마리오/루이지 등) 조작 대상 존재 여부 확인
+                  var allTransforms = UnityEngine.Object.FindObjectsByType<Transform>(FindObjectsSortMode.None);
+                  foreach (var tr in allTransforms)
+                  {
+                      if (!tr.gameObject.activeInHierarchy) continue;
+                      string n = tr.gameObject.name.ToLowerInvariant();
+                      if (n.Contains("mario") || n.Contains("luigi") || n.Contains("player"))
+                      {
+                          // UI 캔버스 자식이 아닌 월드/시뮬레이션 개체인지 확인
+                          if (tr.GetComponentInParent<Canvas>() == null)
+                          {
+                              return true;
+                          }
+                      }
+                  }
+
+                  // 이름 매칭이 안 되는 커스텀 레벨 씬이라도 메뉴가 아니고 활성화된 레벨 오브젝트가 있으면 표시
+                  return sceneName.Contains("level") || sceneName.Contains("stage") || sceneName.Contains("game");
+              }
+          }
+
           public static class RuntimeTouchUIInjector
           {
               [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -252,10 +321,13 @@ jobs:
                       es.AddComponent<StandaloneInputModule>();
                   }
 
-                  if (GameObject.Find("MobilePixelOverlayCanvas") != null) return;
+                  if (GameObject.Find("MobilePixelOverlaySystem") != null) return;
+
+                  var systemGo = new GameObject("MobilePixelOverlaySystem");
+                  UnityEngine.Object.DontDestroyOnLoad(systemGo);
 
                   var canvasGo = new GameObject("MobilePixelOverlayCanvas");
-                  UnityEngine.Object.DontDestroyOnLoad(canvasGo);
+                  canvasGo.transform.SetParent(systemGo.transform, false);
                   var canvas = canvasGo.AddComponent<Canvas>();
                   canvas.renderMode = RenderMode.ScreenSpaceOverlay;
                   canvas.sortingOrder = 32767;
@@ -291,6 +363,10 @@ jobs:
                   var bRt = CreateRingButton(canvasGo.transform, "Btn_B_Space", "B", new Vector2(180, 180),
                       new Vector2(1f, 0f), new Vector2(-215, 165));
                   bRt.gameObject.AddComponent<PixelKeyButton>().mappedKey = KeyCode.Space;
+
+                  var vis = systemGo.AddComponent<InGameVisibilityController>();
+                  vis.overlayRoot = canvasGo;
+                  canvasGo.SetActive(false);
               }
 
               private static RectTransform CreateRingButton(Transform parent, string name, string label,
