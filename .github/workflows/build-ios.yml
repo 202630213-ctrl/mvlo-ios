@@ -59,6 +59,7 @@ jobs:
                   { KeyCode.S, false },
                   { KeyCode.D, false },
                   { KeyCode.LeftShift, false },
+                  { KeyCode.RightShift, false },
                   { KeyCode.Space, false },
                   { KeyCode.T, false },
                   { KeyCode.Escape, false }
@@ -70,6 +71,7 @@ jobs:
                   { KeyCode.S, false },
                   { KeyCode.D, false },
                   { KeyCode.LeftShift, false },
+                  { KeyCode.RightShift, false },
                   { KeyCode.Space, false },
                   { KeyCode.T, false },
                   { KeyCode.Escape, false }
@@ -97,21 +99,18 @@ jobs:
               public static void SetKey(KeyCode key, bool down)
               {
                   EnsureFrameTick();
-                  if (key == KeyCode.Shift) key = KeyCode.LeftShift;
                   Held[key] = down;
               }
 
               public static bool IsKeyHeld(KeyCode key)
               {
                   EnsureFrameTick();
-                  if (key == KeyCode.Shift) key = KeyCode.LeftShift;
                   return Held.TryGetValue(key, out var v) && v;
               }
 
               public static bool IsKeyDown(KeyCode key)
               {
                   EnsureFrameTick();
-                  if (key == KeyCode.Shift) key = KeyCode.LeftShift;
                   bool cur = Held.TryGetValue(key, out var v) && v;
                   bool prev = PrevHeld.TryGetValue(key, out var pv) && pv;
                   return cur && !prev;
@@ -120,7 +119,6 @@ jobs:
               public static bool IsKeyUp(KeyCode key)
               {
                   EnsureFrameTick();
-                  if (key == KeyCode.Shift) key = KeyCode.LeftShift;
                   bool cur = Held.TryGetValue(key, out var v) && v;
                   bool prev = PrevHeld.TryGetValue(key, out var pv) && pv;
                   return !cur && prev;
