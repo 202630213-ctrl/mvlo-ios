@@ -37,6 +37,9 @@ jobs:
           LIC_CLIENT="/Applications/Unity/Hub/Editor/$UNITY_VERSION/Unity.app/Contents/Helpers/UnityLicensingClient.app/Contents/MacOS/Unity.Licensing.Client"
           "$LIC_CLIENT" --activate-all --include-personal --username "$UNITY_EMAIL" --password "$UNITY_PASSWORD"
 
+          # 모바일에서 쓰지 않는 Discord 플러그인/스크립트 정리 (중복 플러그인 충돌 방지)
+          find Assets -iname "*discord*" -exec rm -rf {} + 2>/dev/null || true
+
           mkdir -p Assets/Editor build/iOS
 
           # 1) 터치 -> WASD / Shift / Space / T / Esc 키보드 에뮬레이터 런타임
