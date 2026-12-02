@@ -311,7 +311,7 @@ jobs:
               }
           }
 
-          public class PixelKeyButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler
+          public class PixelKeyButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
           {
               public KeyCode mappedKey = KeyCode.Space;
               public Image feedbackImage;
@@ -333,14 +333,6 @@ jobs:
                   }
               }
 
-              public void OnPointerExit(PointerEventData eventData)
-              {
-                  if (eventData.pointerId == _activePointerId)
-                  {
-                      ReleaseKey();
-                  }
-              }
-
               private void OnDisable()
               {
                   ReleaseKey();
@@ -348,6 +340,7 @@ jobs:
 
               private void ReleaseKey()
               {
+                  if (_activePointerId == int.MinValue) return;
                   _activePointerId = int.MinValue;
                   if (feedbackImage != null) feedbackImage.color = Color.white;
                   TouchKeyEmulatorState.SetKey(mappedKey, false);
