@@ -20,29 +20,12 @@ jobs:
           key: Library-iOS-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
           restore-keys: Library-iOS-
 
-      - name: Install Unity, Activate License, Inject Touch Emulator, and Build Xcode Project
-        env:
-          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
-          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+      - name: Inject Touch Emulator and Log Candidates
         run: |
           set -e
-          UNITY_VERSION=$(grep m_EditorVersion: ProjectSettings/ProjectVersion.txt | awk '{print $2}' | tr -d '\r')
-          UNITY_CHANGESET=$(grep m_EditorVersionWithRevision: ProjectSettings/ProjectVersion.txt | sed -E 's/.*\(([^)]+)\).*/\1/' | tr -d '\r')
-          echo "Detected Unity Version: [$UNITY_VERSION], Changeset: [$UNITY_CHANGESET]"
-
-          brew install --cask unity-hub
-          HUB="/Applications/Unity Hub.app/Contents/MacOS/Unity Hub"
-          "$HUB" -- --headless install --version "$UNITY_VERSION" --changeset "$UNITY_CHANGESET" --module ios --cm
-
-          LIC_CLIENT="/Applications/Unity/Hub/Editor/$UNITY_VERSION/Unity.app/Contents/Helpers/UnityLicensingClient.app/Contents/MacOS/Unity.Licensing.Client"
-          "$LIC_CLIENT" --activate-all --include-personal --username "$UNITY_EMAIL" --password "$UNITY_PASSWORD"
-
-          # Discord 네이티브 플러그인 제거
           find Assets/Plugins -iname "*discord*" -exec rm -rf {} + 2>/dev/null || true
-
           mkdir -p Assets/Scripts Assets/Editor build/iOS
 
-          # 1) 터치 -> WASD/방향키/Shift/Space/T/Esc 키보드 에뮬레이터 + 조이스틱 노브 + 인게임 전용 자동 표시
           cat << 'EOF' > Assets/Scripts/TouchKeyboardEmulatorRuntime.cs
           using System;
           using System.Collections.Generic;
@@ -426,7 +409,6 @@ jobs:
 
                   canvasGo.AddComponent<GraphicRaycaster>();
 
-                  // 좌측 하단 조이스틱 (중앙 피벗 고정 + 링 내부 노브 이동)
                   var stickRt = CreateRingButton(canvasGo.transform, "Stick_WASD", "", new Vector2(280, 280),
                       new Vector2(0f, 0f), new Vector2(240, 230), out _);
                   stickRt.pivot = new Vector2(0.5f, 0.5f);
@@ -449,14 +431,12 @@ jobs:
                   stickComp.knobImage = knobImg;
                   stickComp.radius = 72f;
 
-                  // 우측 상단 메뉴 버튼 (ESC = 세 줄 ≡)
                   var escRt = CreateRingButton(canvasGo.transform, "Btn_ESC", "≡", new Vector2(190, 190),
                       new Vector2(1f, 1f), new Vector2(-140, -140), out var escInner);
                   var escComp = escRt.gameObject.AddComponent<PixelKeyButton>();
                   escComp.mappedKey = KeyCode.Escape;
                   escComp.feedbackImage = escInner;
 
-                  // 우측 하단 클러스터: T (위), A (좌 = Shift), B (우하 = Space)
                   var tRt = CreateRingButton(canvasGo.transform, "Btn_T", "T", new Vector2(175, 175),
                       new Vector2(1f, 0f), new Vector2(-240, 410), out var tInner);
                   var tComp = tRt.gameObject.AddComponent<PixelKeyButton>();
@@ -529,17 +509,20 @@ jobs:
           }
           EOF
 
-          # 2) 기존 스크립트의 Input / InputSystem / 키코드 호출에 터치 에뮬레이션 연결
           python3 - << 'PY'
           import glob, re
 
           patched_count = 0
+          input_candidates = []
           for path in glob.glob("Assets/**/*.cs", recursive=True):
               norm = path.replace("\\", "/")
               if "/Editor/" in norm or "/Plugins/" in norm or norm.endswith("TouchKeyboardEmulatorRuntime.cs"):
                   continue
               with open(path, "r", encoding="utf-8", errors="ignore") as f:
                   src = f.read()
+
+              if any(k in src for k in ["Keyboard.current", "InputSystem", "KeyCode.", "GetKey", "GetAxis", "GetButton", "PollInput", "SampleInput"]):
+                  input_candidates.append(norm)
 
               orig = src
               src = re.sub(r'\bInput\.GetKeyDown\s*\(', 'TouchKeyEmulatorState.IsKeyDown(', src)
@@ -577,9 +560,9 @@ jobs:
                   patched_count += 1
                   print("Patched:", path)
           print("Total patched files:", patched_count)
+          print("Input candidate files:", input_candidates[:40])
           PY
 
-          # 3) iOS 빌드
           cat << 'EOF' > Assets/Editor/CIBuilder.cs
           using UnityEditor;
           using System.Linq;
@@ -597,6 +580,23 @@ jobs:
               }
           }
           EOF
+
+      - name: Install Unity, Activate License, and Build Xcode Project
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          set -e
+          UNITY_VERSION=$(grep m_EditorVersion: ProjectSettings/ProjectVersion.txt | awk '{print $2}' | tr -d '\r')
+          UNITY_CHANGESET=$(grep m_EditorVersionWithRevision: ProjectSettings/ProjectVersion.txt | sed -E 's/.*\(([^)]+)\).*/\1/' | tr -d '\r')
+          echo "Detected Unity Version: [$UNITY_VERSION], Changeset: [$UNITY_CHANGESET]"
+
+          brew install --cask unity-hub
+          HUB="/Applications/Unity Hub.app/Contents/MacOS/Unity Hub"
+          "$HUB" -- --headless install --version "$UNITY_VERSION" --changeset "$UNITY_CHANGESET" --module ios --cm
+
+          LIC_CLIENT="/Applications/Unity/Hub/Editor/$UNITY_VERSION/Unity.app/Contents/Helpers/UnityLicensingClient.app/Contents/MacOS/Unity.Licensing.Client"
+          "$LIC_CLIENT" --activate-all --include-personal --username "$UNITY_EMAIL" --password "$UNITY_PASSWORD"
 
           UNITY_BIN="/Applications/Unity/Hub/Editor/$UNITY_VERSION/Unity.app/Contents/MacOS/Unity"
           UNITY_LOG="/tmp/unity_build.log"
