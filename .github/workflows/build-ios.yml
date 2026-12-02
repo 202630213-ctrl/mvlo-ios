@@ -42,7 +42,7 @@ jobs:
 
           mkdir -p Assets/Scripts Assets/Editor build/iOS
 
-          # 1) 터치 -> WASD / Shift / Space / T / Esc 키보드 에뮬레이터 + 인게임 전용 자동 표시
+          # 1) 터치 -> WASD / Shift / Space / T / Esc 키보드 에뮬레이터 + 조이스틱 노브 + 인게임 전용 자동 표시
           cat << 'EOF' > Assets/Scripts/TouchKeyboardEmulatorRuntime.cs
           using System;
           using System.Collections.Generic;
@@ -137,6 +137,42 @@ jobs:
                   return !cur && prev;
               }
 
+              public static bool IsButtonHeld(string buttonName, bool original)
+              {
+                  EnsureFrameTick();
+                  string b = (buttonName ?? "").ToLowerInvariant();
+                  if (b.Contains("jump")) return IsKeyHeld(KeyCode.Space) || original;
+                  if (b.Contains("sprint") || b.Contains("dash") || b.Contains("run") || b.Contains("fire"))
+                      return IsKeyHeld(KeyCode.LeftShift) || original;
+                  if (b.Contains("cancel") || b.Contains("pause") || b.Contains("submit"))
+                      return IsKeyHeld(KeyCode.Escape) || original;
+                  return original;
+              }
+
+              public static bool IsButtonDown(string buttonName, bool original)
+              {
+                  EnsureFrameTick();
+                  string b = (buttonName ?? "").ToLowerInvariant();
+                  if (b.Contains("jump")) return IsKeyDown(KeyCode.Space) || original;
+                  if (b.Contains("sprint") || b.Contains("dash") || b.Contains("run") || b.Contains("fire"))
+                      return IsKeyDown(KeyCode.LeftShift) || original;
+                  if (b.Contains("cancel") || b.Contains("pause") || b.Contains("submit"))
+                      return IsKeyDown(KeyCode.Escape) || original;
+                  return original;
+              }
+
+              public static bool IsButtonUp(string buttonName, bool original)
+              {
+                  EnsureFrameTick();
+                  string b = (buttonName ?? "").ToLowerInvariant();
+                  if (b.Contains("jump")) return IsKeyUp(KeyCode.Space) || original;
+                  if (b.Contains("sprint") || b.Contains("dash") || b.Contains("run") || b.Contains("fire"))
+                      return IsKeyUp(KeyCode.LeftShift) || original;
+                  if (b.Contains("cancel") || b.Contains("pause") || b.Contains("submit"))
+                      return IsKeyUp(KeyCode.Escape) || original;
+                  return original;
+              }
+
               public static float GetAxis(string axisName, float original)
               {
                   EnsureFrameTick();
@@ -159,15 +195,16 @@ jobs:
           public class PixelStickControl : MonoBehaviour, IDragHandler, IPointerDownHandler, IPointerUpHandler
           {
               public RectTransform area;
-              public Image feedbackImage;
-              public float radius = 110f;
+              public RectTransform knob;
+              public Image knobImage;
+              public float radius = 105f;
               private int _activePointerId = int.MinValue;
 
               public void OnPointerDown(PointerEventData eventData)
               {
                   if (_activePointerId != int.MinValue) return;
                   _activePointerId = eventData.pointerId;
-                  if (feedbackImage != null) feedbackImage.color = new Color(0.7f, 0.7f, 0.7f, 1f);
+                  if (knobImage != null) knobImage.color = new Color(0.25f, 0.25f, 0.25f, 1f);
                   OnDrag(eventData);
               }
 
@@ -177,6 +214,10 @@ jobs:
                   RectTransformUtility.ScreenPointToLocalPointInRectangle(
                       area, eventData.position, eventData.pressEventCamera, out Vector2 local);
                   Vector2 clamped = Vector2.ClampMagnitude(local, radius);
+                  if (knob != null)
+                  {
+                      knob.anchoredPosition = clamped;
+                  }
                   TouchKeyEmulatorState.StickAxis = clamped / radius;
                   TouchKeyEmulatorState.EnsureFrameTick();
               }
@@ -195,7 +236,14 @@ jobs:
               private void ReleaseStick()
               {
                   _activePointerId = int.MinValue;
-                  if (feedbackImage != null) feedbackImage.color = Color.white;
+                  if (knob != null)
+                  {
+                      knob.anchoredPosition = Vector2.zero;
+                  }
+                  if (knobImage != null)
+                  {
+                      knobImage.color = Color.black;
+                  }
                   TouchKeyEmulatorState.StickAxis = Vector2.zero;
                   TouchKeyEmulatorState.EnsureFrameTick();
               }
@@ -323,7 +371,6 @@ jobs:
                       es = esGo.AddComponent<EventSystem>();
                   }
 
-                  // 새 Input System UI 모듈이 있으면 우선 사용하고, 없으면 StandaloneInputModule 사용
                   var inputSysUiType = Type.GetType("UnityEngine.InputSystem.UI.InputSystemUIInputModule, Unity.InputSystem");
                   if (inputSysUiType != null)
                   {
@@ -362,13 +409,27 @@ jobs:
 
                   canvasGo.AddComponent<GraphicRaycaster>();
 
-                  // 좌측 하단 스틱 (WASD)
-                  var stickRt = CreateRingButton(canvasGo.transform, "Stick_WASD", "", new Vector2(270, 270),
-                      new Vector2(0f, 0f), new Vector2(240, 230), out var stickInner);
+                  // 좌측 하단 조이스틱 (베이스 + 움직이는 노브)
+                  var stickRt = CreateRingButton(canvasGo.transform, "Stick_WASD", "", new Vector2(280, 280),
+                      new Vector2(0f, 0f), new Vector2(240, 230), out _);
+                  var stickImg = stickRt.GetComponent<Image>();
+                  stickImg.color = new Color(0f, 0f, 0f, 0.85f);
+
+                  var knobGo = new GameObject("Stick_Knob");
+                  knobGo.transform.SetParent(stickRt, false);
+                  var knobRt = knobGo.AddComponent<RectTransform>();
+                  knobRt.anchorMin = knobRt.anchorMax = knobRt.pivot = new Vector2(0.5f, 0.5f);
+                  knobRt.anchoredPosition = Vector2.zero;
+                  knobRt.sizeDelta = new Vector2(105, 105);
+                  var knobImg = knobGo.AddComponent<Image>();
+                  knobImg.color = Color.black;
+                  knobImg.raycastTarget = false;
+
                   var stickComp = stickRt.gameObject.AddComponent<PixelStickControl>();
                   stickComp.area = stickRt;
-                  stickComp.feedbackImage = stickInner;
-                  stickComp.radius = 120f;
+                  stickComp.knob = knobRt;
+                  stickComp.knobImage = knobImg;
+                  stickComp.radius = 95f;
 
                   // 우측 상단 메뉴 버튼 (ESC = 세 줄 ≡)
                   var escRt = CreateRingButton(canvasGo.transform, "Btn_ESC", "≡", new Vector2(190, 190),
@@ -450,7 +511,7 @@ jobs:
           }
           EOF
 
-          # 2) 기존 스크립트의 Input.GetKey / GetKeyDown / GetKeyUp / GetAxis 호출에 터치 에뮬레이션 연결
+          # 2) 기존 스크립트의 Input 호출에 터치 에뮬레이션 연결
           python3 - << 'PY'
           import glob, re
 
@@ -466,6 +527,21 @@ jobs:
               src = re.sub(r'\bInput\.GetKeyDown\s*\(', 'TouchKeyEmulatorState.IsKeyDown(', src)
               src = re.sub(r'\bInput\.GetKeyUp\s*\(', 'TouchKeyEmulatorState.IsKeyUp(', src)
               src = re.sub(r'\bInput\.GetKey\s*\(', 'TouchKeyEmulatorState.IsKeyHeld(', src)
+              src = re.sub(
+                  r'\bInput\.GetButtonDown\s*\(\s*([^)]+)\s*\)',
+                  r'TouchKeyEmulatorState.IsButtonDown(\1, Input.GetButtonDown(\1))',
+                  src
+              )
+              src = re.sub(
+                  r'\bInput\.GetButtonUp\s*\(\s*([^)]+)\s*\)',
+                  r'TouchKeyEmulatorState.IsButtonUp(\1, Input.GetButtonUp(\1))',
+                  src
+              )
+              src = re.sub(
+                  r'\bInput\.GetButton\s*\(\s*([^)]+)\s*\)',
+                  r'TouchKeyEmulatorState.IsButtonHeld(\1, Input.GetButton(\1))',
+                  src
+              )
               src = re.sub(
                   r'\bInput\.GetAxisRaw\s*\(\s*("Horizontal"|"Vertical")\s*\)',
                   r'TouchKeyEmulatorState.GetAxis(\1, Input.GetAxisRaw(\1))',
