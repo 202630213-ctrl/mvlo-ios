@@ -42,7 +42,7 @@ jobs:
 
           mkdir -p Assets/Scripts Assets/Editor build/iOS
 
-          # 1) 터치 -> WASD / Shift / Space / T / Esc 키보드 에뮬레이터 + 조이스틱 노브 + 인게임 전용 자동 표시
+          # 1) 터치 -> WASD/방향키/Shift/Space/T/Esc 키보드 에뮬레이터 + 조이스틱 노브 + 인게임 전용 자동 표시
           cat << 'EOF' > Assets/Scripts/TouchKeyboardEmulatorRuntime.cs
           using System;
           using System.Collections.Generic;
@@ -60,6 +60,10 @@ jobs:
                   { KeyCode.A, false },
                   { KeyCode.S, false },
                   { KeyCode.D, false },
+                  { KeyCode.UpArrow, false },
+                  { KeyCode.DownArrow, false },
+                  { KeyCode.LeftArrow, false },
+                  { KeyCode.RightArrow, false },
                   { KeyCode.LeftShift, false },
                   { KeyCode.RightShift, false },
                   { KeyCode.Space, false },
@@ -72,6 +76,10 @@ jobs:
                   { KeyCode.A, false },
                   { KeyCode.S, false },
                   { KeyCode.D, false },
+                  { KeyCode.UpArrow, false },
+                  { KeyCode.DownArrow, false },
+                  { KeyCode.LeftArrow, false },
+                  { KeyCode.RightArrow, false },
                   { KeyCode.LeftShift, false },
                   { KeyCode.RightShift, false },
                   { KeyCode.Space, false },
@@ -92,10 +100,19 @@ jobs:
                   }
 
                   float dead = 0.25f;
-                  Held[KeyCode.W] = StickAxis.y > dead;
-                  Held[KeyCode.S] = StickAxis.y < -dead;
-                  Held[KeyCode.D] = StickAxis.x > dead;
-                  Held[KeyCode.A] = StickAxis.x < -dead;
+                  bool up = StickAxis.y > dead;
+                  bool down = StickAxis.y < -dead;
+                  bool right = StickAxis.x > dead;
+                  bool left = StickAxis.x < -dead;
+
+                  Held[KeyCode.W] = up;
+                  Held[KeyCode.UpArrow] = up;
+                  Held[KeyCode.S] = down;
+                  Held[KeyCode.DownArrow] = down;
+                  Held[KeyCode.D] = right;
+                  Held[KeyCode.RightArrow] = right;
+                  Held[KeyCode.A] = left;
+                  Held[KeyCode.LeftArrow] = left;
               }
 
               public static void ClearAllInputs()
@@ -179,14 +196,14 @@ jobs:
                   if (axisName == "Horizontal")
                   {
                       if (Mathf.Abs(StickAxis.x) > 0.05f) return StickAxis.x;
-                      if (IsKeyHeld(KeyCode.D)) return 1f;
-                      if (IsKeyHeld(KeyCode.A)) return -1f;
+                      if (IsKeyHeld(KeyCode.D) || IsKeyHeld(KeyCode.RightArrow)) return 1f;
+                      if (IsKeyHeld(KeyCode.A) || IsKeyHeld(KeyCode.LeftArrow)) return -1f;
                   }
                   else if (axisName == "Vertical")
                   {
                       if (Mathf.Abs(StickAxis.y) > 0.05f) return StickAxis.y;
-                      if (IsKeyHeld(KeyCode.W)) return 1f;
-                      if (IsKeyHeld(KeyCode.S)) return -1f;
+                      if (IsKeyHeld(KeyCode.W) || IsKeyHeld(KeyCode.UpArrow)) return 1f;
+                      if (IsKeyHeld(KeyCode.S) || IsKeyHeld(KeyCode.DownArrow)) return -1f;
                   }
                   return original;
               }
@@ -197,7 +214,7 @@ jobs:
               public RectTransform area;
               public RectTransform knob;
               public Image knobImage;
-              public float radius = 105f;
+              public float radius = 72f;
               private int _activePointerId = int.MinValue;
 
               public void OnPointerDown(PointerEventData eventData)
@@ -409,9 +426,10 @@ jobs:
 
                   canvasGo.AddComponent<GraphicRaycaster>();
 
-                  // 좌측 하단 조이스틱 (베이스 + 움직이는 노브)
+                  // 좌측 하단 조이스틱 (중앙 피벗 고정 + 링 내부 노브 이동)
                   var stickRt = CreateRingButton(canvasGo.transform, "Stick_WASD", "", new Vector2(280, 280),
                       new Vector2(0f, 0f), new Vector2(240, 230), out _);
+                  stickRt.pivot = new Vector2(0.5f, 0.5f);
                   var stickImg = stickRt.GetComponent<Image>();
                   stickImg.color = new Color(0f, 0f, 0f, 0.85f);
 
@@ -429,7 +447,7 @@ jobs:
                   stickComp.area = stickRt;
                   stickComp.knob = knobRt;
                   stickComp.knobImage = knobImg;
-                  stickComp.radius = 95f;
+                  stickComp.radius = 72f;
 
                   // 우측 상단 메뉴 버튼 (ESC = 세 줄 ≡)
                   var escRt = CreateRingButton(canvasGo.transform, "Btn_ESC", "≡", new Vector2(190, 190),
@@ -511,7 +529,7 @@ jobs:
           }
           EOF
 
-          # 2) 기존 스크립트의 Input 호출에 터치 에뮬레이션 연결
+          # 2) 기존 스크립트의 Input / InputSystem / 키코드 호출에 터치 에뮬레이션 연결
           python3 - << 'PY'
           import glob, re
 
