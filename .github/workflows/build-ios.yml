@@ -98,35 +98,28 @@ jobs:
 
                   try
                   {
-                      InputSystem.QueueStateEvent(kb, new KeyboardState(
-                          Held[KeyCode.W] || Held[KeyCode.UpArrow] ? Key.W : Key.None,
-                          Held[KeyCode.A] || Held[KeyCode.LeftArrow] ? Key.A : Key.None,
-                          Held[KeyCode.S] || Held[KeyCode.DownArrow] ? Key.S : Key.None,
-                          Held[KeyCode.D] || Held[KeyCode.RightArrow] ? Key.D : Key.None
-                      ));
-
-                      void ApplyKey(Key key, bool pressed)
+                      var state = new KeyboardState();
+                      void SetStateKey(Key key, bool pressed)
                       {
-                          var ctrl = kb[key];
-                          if (ctrl != null && ctrl.isPressed != pressed)
-                          {
-                              InputSystem.QueueDeltaStateEvent(ctrl, pressed ? 1f : 0f);
-                          }
+                          state.Set(key, pressed);
                       }
 
-                      ApplyKey(Key.W, Held[KeyCode.W]);
-                      ApplyKey(Key.A, Held[KeyCode.A]);
-                      ApplyKey(Key.S, Held[KeyCode.S]);
-                      ApplyKey(Key.D, Held[KeyCode.D]);
-                      ApplyKey(Key.UpArrow, Held[KeyCode.UpArrow]);
-                      ApplyKey(Key.DownArrow, Held[KeyCode.DownArrow]);
-                      ApplyKey(Key.LeftArrow, Held[KeyCode.LeftArrow]);
-                      ApplyKey(Key.RightArrow, Held[KeyCode.RightArrow]);
-                      ApplyKey(Key.LeftShift, Held[KeyCode.LeftShift]);
-                      ApplyKey(Key.RightShift, Held[KeyCode.RightShift]);
-                      ApplyKey(Key.Space, Held[KeyCode.Space]);
-                      ApplyKey(Key.T, Held[KeyCode.T]);
-                      ApplyKey(Key.Escape, Held[KeyCode.Escape]);
+                      SetStateKey(Key.W, Held[KeyCode.W]);
+                      SetStateKey(Key.A, Held[KeyCode.A]);
+                      SetStateKey(Key.S, Held[KeyCode.S]);
+                      SetStateKey(Key.D, Held[KeyCode.D]);
+                      SetStateKey(Key.UpArrow, Held[KeyCode.UpArrow]);
+                      SetStateKey(Key.DownArrow, Held[KeyCode.DownArrow]);
+                      SetStateKey(Key.LeftArrow, Held[KeyCode.LeftArrow]);
+                      SetStateKey(Key.RightArrow, Held[KeyCode.RightArrow]);
+                      SetStateKey(Key.LeftShift, Held[KeyCode.LeftShift]);
+                      SetStateKey(Key.RightShift, Held[KeyCode.RightShift]);
+                      SetStateKey(Key.Space, Held[KeyCode.Space]);
+                      SetStateKey(Key.T, Held[KeyCode.T]);
+                      SetStateKey(Key.Escape, Held[KeyCode.Escape]);
+
+                      InputSystem.QueueStateEvent(kb, state);
+                      InputSystem.Update();
                   }
                   catch
                   {
@@ -179,6 +172,8 @@ jobs:
               {
                   EnsureFrameTick();
                   Held[key] = down;
+                  if (key == KeyCode.LeftShift) Held[KeyCode.RightShift] = down;
+                  if (key == KeyCode.RightShift) Held[KeyCode.LeftShift] = down;
                   SyncNewInputSystemKeys();
               }
 
