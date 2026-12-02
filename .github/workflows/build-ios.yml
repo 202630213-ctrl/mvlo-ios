@@ -33,6 +33,8 @@ jobs:
           using UnityEngine.EventSystems;
           using UnityEngine.UI;
           using UnityEngine.SceneManagement;
+          using UnityEngine.InputSystem;
+          using UnityEngine.InputSystem.LowLevel;
 
           public static class TouchKeyEmulatorState
           {
@@ -70,6 +72,67 @@ jobs:
                   { KeyCode.Escape, false }
               };
               private static int _lastFrame = -1;
+              private static Keyboard _virtualKeyboard;
+
+              private static Keyboard EnsureVirtualKeyboard()
+              {
+                  if (_virtualKeyboard != null && _virtualKeyboard.added)
+                  {
+                      return _virtualKeyboard;
+                  }
+                  try
+                  {
+                      _virtualKeyboard = InputSystem.AddDevice<Keyboard>("VirtualTouchKeyboard");
+                  }
+                  catch
+                  {
+                      _virtualKeyboard = Keyboard.current;
+                  }
+                  return _virtualKeyboard;
+              }
+
+              private static void SyncNewInputSystemKeys()
+              {
+                  var kb = EnsureVirtualKeyboard();
+                  if (kb == null) return;
+
+                  try
+                  {
+                      InputSystem.QueueStateEvent(kb, new KeyboardState(
+                          Held[KeyCode.W] || Held[KeyCode.UpArrow] ? Key.W : Key.None,
+                          Held[KeyCode.A] || Held[KeyCode.LeftArrow] ? Key.A : Key.None,
+                          Held[KeyCode.S] || Held[KeyCode.DownArrow] ? Key.S : Key.None,
+                          Held[KeyCode.D] || Held[KeyCode.RightArrow] ? Key.D : Key.None
+                      ));
+
+                      void ApplyKey(Key key, bool pressed)
+                      {
+                          var ctrl = kb[key];
+                          if (ctrl != null && ctrl.isPressed != pressed)
+                          {
+                              InputSystem.QueueDeltaStateEvent(ctrl, pressed ? 1f : 0f);
+                          }
+                      }
+
+                      ApplyKey(Key.W, Held[KeyCode.W]);
+                      ApplyKey(Key.A, Held[KeyCode.A]);
+                      ApplyKey(Key.S, Held[KeyCode.S]);
+                      ApplyKey(Key.D, Held[KeyCode.D]);
+                      ApplyKey(Key.UpArrow, Held[KeyCode.UpArrow]);
+                      ApplyKey(Key.DownArrow, Held[KeyCode.DownArrow]);
+                      ApplyKey(Key.LeftArrow, Held[KeyCode.LeftArrow]);
+                      ApplyKey(Key.RightArrow, Held[KeyCode.RightArrow]);
+                      ApplyKey(Key.LeftShift, Held[KeyCode.LeftShift]);
+                      ApplyKey(Key.RightShift, Held[KeyCode.RightShift]);
+                      ApplyKey(Key.Space, Held[KeyCode.Space]);
+                      ApplyKey(Key.T, Held[KeyCode.T]);
+                      ApplyKey(Key.Escape, Held[KeyCode.Escape]);
+                  }
+                  catch
+                  {
+                      // Ignore platform/input backend edge cases
+                  }
+              }
 
               public static void EnsureFrameTick()
               {
@@ -96,6 +159,8 @@ jobs:
                   Held[KeyCode.RightArrow] = right;
                   Held[KeyCode.A] = left;
                   Held[KeyCode.LeftArrow] = left;
+
+                  SyncNewInputSystemKeys();
               }
 
               public static void ClearAllInputs()
@@ -107,12 +172,14 @@ jobs:
                       Held[k] = false;
                       PrevHeld[k] = false;
                   }
+                  SyncNewInputSystemKeys();
               }
 
               public static void SetKey(KeyCode key, bool down)
               {
                   EnsureFrameTick();
                   Held[key] = down;
+                  SyncNewInputSystemKeys();
               }
 
               public static bool IsKeyHeld(KeyCode key)
