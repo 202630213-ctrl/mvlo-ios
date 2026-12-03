@@ -351,6 +351,53 @@ jobs:
               }
           }
 
+          public class Aspect16By9PillarboxController : MonoBehaviour
+          {
+              public RectTransform leftBar;
+              public RectTransform rightBar;
+
+              private void LateUpdate()
+              {
+                  if (Screen.height <= 0) return;
+                  float targetAspect = 16f / 9f;
+                  float currentAspect = (float)Screen.width / Screen.height;
+
+                  if (currentAspect > targetAspect + 0.01f)
+                  {
+                      float scaleWidth = targetAspect / currentAspect;
+                      float barWidthRatio = (1f - scaleWidth) * 0.5f;
+
+                      if (leftBar != null)
+                      {
+                          leftBar.anchorMin = new Vector2(0f, 0f);
+                          leftBar.anchorMax = new Vector2(barWidthRatio, 1f);
+                          leftBar.offsetMin = Vector2.zero;
+                          leftBar.offsetMax = Vector2.zero;
+                      }
+                      if (rightBar != null)
+                      {
+                          rightBar.anchorMin = new Vector2(1f - barWidthRatio, 0f);
+                          rightBar.anchorMax = new Vector2(1f, 1f);
+                          rightBar.offsetMin = Vector2.zero;
+                          rightBar.offsetMax = Vector2.zero;
+                      }
+
+                      var cams = UnityEngine.Object.FindObjectsByType<Camera>(FindObjectsSortMode.None);
+                      foreach (var cam in cams)
+                      {
+                          if (cam == null) continue;
+                          if (cam.name.Contains("Overlay")) continue;
+                          cam.rect = new Rect(barWidthRatio, 0f, scaleWidth, 1f);
+                      }
+                  }
+                  else
+                  {
+                      if (leftBar != null) leftBar.anchorMax = new Vector2(0f, 1f);
+                      if (rightBar != null) rightBar.anchorMin = new Vector2(1f, 0f);
+                  }
+              }
+          }
+
           public class InGameVisibilityController : MonoBehaviour
           {
               public GameObject overlayRoot;
@@ -454,6 +501,29 @@ jobs:
 
                   var systemGo = new GameObject("MobilePixelOverlaySystem");
                   UnityEngine.Object.DontDestroyOnLoad(systemGo);
+
+                  // 16:9 비율 유지용 필러박스 캔버스 (잘림 방지 + 검은 여백)
+                  var barCanvasGo = new GameObject("Aspect16By9BarCanvas");
+                  barCanvasGo.transform.SetParent(systemGo.transform, false);
+                  var barCanvas = barCanvasGo.AddComponent<Canvas>();
+                  barCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                  barCanvas.sortingOrder = 32760;
+
+                  var leftBarGo = new GameObject("LeftPillarbox");
+                  leftBarGo.transform.SetParent(barCanvasGo.transform, false);
+                  var leftBarImg = leftBarGo.AddComponent<Image>();
+                  leftBarImg.color = Color.black;
+                  leftBarImg.raycastTarget = false;
+
+                  var rightBarGo = new GameObject("RightPillarbox");
+                  rightBarGo.transform.SetParent(barCanvasGo.transform, false);
+                  var rightBarImg = rightBarGo.AddComponent<Image>();
+                  rightBarImg.color = Color.black;
+                  rightBarImg.raycastTarget = false;
+
+                  var aspectComp = systemGo.AddComponent<Aspect16By9PillarboxController>();
+                  aspectComp.leftBar = leftBarGo.GetComponent<RectTransform>();
+                  aspectComp.rightBar = rightBarGo.GetComponent<RectTransform>();
 
                   var canvasGo = new GameObject("MobilePixelOverlayCanvas");
                   canvasGo.transform.SetParent(systemGo.transform, false);
