@@ -26,7 +26,29 @@ jobs:
           find Assets/Plugins -iname "*discord*" -exec rm -rf {} + 2>/dev/null || true
           mkdir -p Assets/Scripts Assets/Editor build/iOS
 
-          cat << 'EOF' > Assets/Scripts/TouchKeyboardEmulatorRuntime.cs
+          # ==========================================================
+          # [위치 커스터마이징 설정] (1920x1080 기준 좌표, 필요시 숫자만 수정)
+          # 좌측 하단 기준(0,0): STICK_POS_X, STICK_POS_Y
+          # 우측 상단 기준(1,1): ESC_POS_X, ESC_POS_Y (음수일수록 안쪽)
+          # 우측 하단 기준(1,0): T / A / B 좌표 (X는 음수일수록 왼쪽, Y는 양수일수록 위)
+          # ==========================================================
+          STICK_POS_X="360"
+          STICK_POS_Y="280"
+          STICK_RADIUS="68"
+
+          ESC_POS_X="-220"
+          ESC_POS_Y="-180"
+
+          T_POS_X="-280"
+          T_POS_Y="410"
+
+          A_POS_X="-455"
+          A_POS_Y="255"
+
+          B_POS_X="-255"
+          B_POS_Y="165"
+
+          cat << EOF > Assets/Scripts/TouchKeyboardEmulatorRuntime.cs
           using System;
           using System.Collections.Generic;
           using UnityEngine;
@@ -35,6 +57,16 @@ jobs:
           using UnityEngine.SceneManagement;
           using UnityEngine.InputSystem;
           using UnityEngine.InputSystem.LowLevel;
+
+          public static class TouchLayoutConfig
+          {
+              public static readonly Vector2 StickPos = new Vector2(${STICK_POS_X}f, ${STICK_POS_Y}f);
+              public static readonly float StickRadius = ${STICK_RADIUS}f;
+              public static readonly Vector2 EscPos = new Vector2(${ESC_POS_X}f, ${ESC_POS_Y}f);
+              public static readonly Vector2 TPos = new Vector2(${T_POS_X}f, ${T_POS_Y}f);
+              public static readonly Vector2 APos = new Vector2(${A_POS_X}f, ${A_POS_Y}f);
+              public static readonly Vector2 BPos = new Vector2(${B_POS_X}f, ${B_POS_Y}f);
+          }
 
           public static class TouchKeyEmulatorState
           {
@@ -259,7 +291,7 @@ jobs:
               public RectTransform area;
               public RectTransform knob;
               public Image knobImage;
-              public float radius = 72f;
+              public float radius = 68f;
               private int _activePointerId = int.MinValue;
 
               public void OnPointerDown(PointerEventData eventData)
@@ -460,12 +492,12 @@ jobs:
                   var scaler = canvasGo.AddComponent<CanvasScaler>();
                   scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
                   scaler.referenceResolution = new Vector2(1920, 1080);
-                  scaler.matchWidthOrHeight = 0.5f;
+                  scaler.matchWidthOrHeight = 1f;
 
                   canvasGo.AddComponent<GraphicRaycaster>();
 
                   var stickRt = CreateRingButton(canvasGo.transform, "Stick_WASD", "", new Vector2(280, 280),
-                      new Vector2(0f, 0f), new Vector2(240, 230), out _);
+                      new Vector2(0f, 0f), TouchLayoutConfig.StickPos, out _);
                   stickRt.pivot = new Vector2(0.5f, 0.5f);
                   var stickImg = stickRt.GetComponent<Image>();
                   stickImg.color = new Color(0f, 0f, 0f, 0.85f);
@@ -484,28 +516,28 @@ jobs:
                   stickComp.area = stickRt;
                   stickComp.knob = knobRt;
                   stickComp.knobImage = knobImg;
-                  stickComp.radius = 72f;
+                  stickComp.radius = TouchLayoutConfig.StickRadius;
 
                   var escRt = CreateRingButton(canvasGo.transform, "Btn_ESC", "≡", new Vector2(190, 190),
-                      new Vector2(1f, 1f), new Vector2(-140, -140), out var escInner);
+                      new Vector2(1f, 1f), TouchLayoutConfig.EscPos, out var escInner);
                   var escComp = escRt.gameObject.AddComponent<PixelKeyButton>();
                   escComp.mappedKey = KeyCode.Escape;
                   escComp.feedbackImage = escInner;
 
                   var tRt = CreateRingButton(canvasGo.transform, "Btn_T", "T", new Vector2(175, 175),
-                      new Vector2(1f, 0f), new Vector2(-240, 410), out var tInner);
+                      new Vector2(1f, 0f), TouchLayoutConfig.TPos, out var tInner);
                   var tComp = tRt.gameObject.AddComponent<PixelKeyButton>();
                   tComp.mappedKey = KeyCode.T;
                   tComp.feedbackImage = tInner;
 
                   var aRt = CreateRingButton(canvasGo.transform, "Btn_A_Shift", "A", new Vector2(180, 180),
-                      new Vector2(1f, 0f), new Vector2(-415, 255), out var aInner);
+                      new Vector2(1f, 0f), TouchLayoutConfig.APos, out var aInner);
                   var aComp = aRt.gameObject.AddComponent<PixelKeyButton>();
                   aComp.mappedKey = KeyCode.LeftShift;
                   aComp.feedbackImage = aInner;
 
                   var bRt = CreateRingButton(canvasGo.transform, "Btn_B_Space", "B", new Vector2(180, 180),
-                      new Vector2(1f, 0f), new Vector2(-215, 165), out var bInner);
+                      new Vector2(1f, 0f), TouchLayoutConfig.BPos, out var bInner);
                   var bComp = bRt.gameObject.AddComponent<PixelKeyButton>();
                   bComp.mappedKey = KeyCode.Space;
                   bComp.feedbackImage = bInner;
