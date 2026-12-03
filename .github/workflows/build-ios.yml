@@ -26,29 +26,7 @@ jobs:
           find Assets/Plugins -iname "*discord*" -exec rm -rf {} + 2>/dev/null || true
           mkdir -p Assets/Scripts Assets/Editor build/iOS
 
-          # ==========================================================
-          # [위치 커스터마이징 설정] (1920x1080 기준 좌표, 필요시 숫자만 수정)
-          # 좌측 하단 기준(0,0): STICK_POS_X, STICK_POS_Y (현재 위치 유지)
-          # 우측 상단 기준(1,1): ESC_POS_X, ESC_POS_Y (0에 가까울수록 우측/상단 끝쪽)
-          # 우측 하단 기준(1,0): T / A / B 좌표 (X가 0에 가까울수록 우측 끝, Y가 0에 가까울수록 하단 끝)
-          # ==========================================================
-          STICK_POS_X="360"
-          STICK_POS_Y="280"
-          STICK_RADIUS="68"
-
-          ESC_POS_X="-110"
-          ESC_POS_Y="-110"
-
-          T_POS_X="-170"
-          T_POS_Y="360"
-
-          A_POS_X="-335"
-          A_POS_Y="210"
-
-          B_POS_X="-150"
-          B_POS_Y="120"
-
-          cat << EOF > Assets/Scripts/TouchKeyboardEmulatorRuntime.cs
+          cat << 'EOF' > Assets/Scripts/TouchKeyboardEmulatorRuntime.cs
           using System;
           using System.Collections.Generic;
           using UnityEngine;
@@ -60,17 +38,17 @@ jobs:
 
           public static class TouchLayoutConfig
           {
-              public static readonly Vector2 StickPos = new Vector2(${STICK_POS_X}f,${STICK_POS_Y}f);
-              public static readonly float StickRadius = ${STICK_RADIUS}f;
-              public static readonly Vector2 EscPos = new Vector2(${ESC_POS_X}f,${ESC_POS_Y}f);
-              public static readonly Vector2 TPos = new Vector2(${T_POS_X}f,${T_POS_Y}f);
-              public static readonly Vector2 APos = new Vector2(${A_POS_X}f,${A_POS_Y}f);
-              public static readonly Vector2 BPos = new Vector2(${B_POS_X}f,${B_POS_Y}f);
+              public static readonly Vector2 StickPos = new Vector2(360f, 280f);
+              public static readonly float StickRadius = 68f;
+              public static readonly Vector2 EscPos = new Vector2(-110f, -110f);
+              public static readonly Vector2 TPos = new Vector2(-170f, 360f);
+              public static readonly Vector2 APos = new Vector2(-335f, 210f);
+              public static readonly Vector2 BPos = new Vector2(-150f, 120f);
           }
 
           public static class TouchKeyEmulatorState
           {
-              public static Vector2 StickAxis; // (-1..1, -1..1)
+              public static Vector2 StickAxis;
               public static readonly Dictionary<KeyCode, bool> Held = new Dictionary<KeyCode, bool>
               {
                   { KeyCode.W, false },
@@ -131,31 +109,25 @@ jobs:
                   try
                   {
                       var state = new KeyboardState();
-                      void SetStateKey(Key key, bool pressed)
-                      {
-                          state.Set(key, pressed);
-                      }
-
-                      SetStateKey(Key.W, Held[KeyCode.W]);
-                      SetStateKey(Key.A, Held[KeyCode.A]);
-                      SetStateKey(Key.S, Held[KeyCode.S]);
-                      SetStateKey(Key.D, Held[KeyCode.D]);
-                      SetStateKey(Key.UpArrow, Held[KeyCode.UpArrow]);
-                      SetStateKey(Key.DownArrow, Held[KeyCode.DownArrow]);
-                      SetStateKey(Key.LeftArrow, Held[KeyCode.LeftArrow]);
-                      SetStateKey(Key.RightArrow, Held[KeyCode.RightArrow]);
-                      SetStateKey(Key.LeftShift, Held[KeyCode.LeftShift]);
-                      SetStateKey(Key.RightShift, Held[KeyCode.RightShift]);
-                      SetStateKey(Key.Space, Held[KeyCode.Space]);
-                      SetStateKey(Key.T, Held[KeyCode.T]);
-                      SetStateKey(Key.Escape, Held[KeyCode.Escape]);
+                      state.Set(Key.W, Held[KeyCode.W]);
+                      state.Set(Key.A, Held[KeyCode.A]);
+                      state.Set(Key.S, Held[KeyCode.S]);
+                      state.Set(Key.D, Held[KeyCode.D]);
+                      state.Set(Key.UpArrow, Held[KeyCode.UpArrow]);
+                      state.Set(Key.DownArrow, Held[KeyCode.DownArrow]);
+                      state.Set(Key.LeftArrow, Held[KeyCode.LeftArrow]);
+                      state.Set(Key.RightArrow, Held[KeyCode.RightArrow]);
+                      state.Set(Key.LeftShift, Held[KeyCode.LeftShift]);
+                      state.Set(Key.RightShift, Held[KeyCode.RightShift]);
+                      state.Set(Key.Space, Held[KeyCode.Space]);
+                      state.Set(Key.T, Held[KeyCode.T]);
+                      state.Set(Key.Escape, Held[KeyCode.Escape]);
 
                       InputSystem.QueueStateEvent(kb, state);
                       InputSystem.Update();
                   }
                   catch
                   {
-                      // Ignore platform/input backend edge cases
                   }
               }
 
@@ -631,12 +603,12 @@ jobs:
                   src
               )
               src = re.sub(
-                  r'\bInput\.GetAxisRaw\s*\(\s*("Horizontal"\vert{}"Vertical")\s*\)',
+                  r'\bInput\.GetAxisRaw\s*\(\s*("Horizontal"|"Vertical")\s*\)',
                   r'TouchKeyEmulatorState.GetAxis(\1, Input.GetAxisRaw(\1))',
                   src
               )
               src = re.sub(
-                  r'\bInput\.GetAxis\s*\(\s*("Horizontal"\vert{}"Vertical")\s*\)',
+                  r'\bInput\.GetAxis\s*\(\s*("Horizontal"|"Vertical")\s*\)',
                   r'TouchKeyEmulatorState.GetAxis(\1, Input.GetAxis(\1))',
                   src
               )
@@ -724,4 +696,7 @@ jobs:
         shell: bash
 
       - name: Upload IPA Artifact
-        uses: actions/upload-artifact@
+        uses: actions/upload-artifact@v4
+        with:
+          name: MarioVsLuigi-iOS-IPA
+          path: MarioVsLuigi-Unsigned.ipa
