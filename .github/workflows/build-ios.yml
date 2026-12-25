@@ -760,7 +760,7 @@ jobs:
           }
           EOF
 
-     - name: Install Unity, Activate License, and Build Xcode Project
+      - name: Install Unity, Activate License, and Build Xcode Project
         env:
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
@@ -784,6 +784,10 @@ jobs:
           UNITY_APP="/Applications/Unity/Unity.app"
           LIC_CLIENT=$(find "$UNITY_APP" -name "Unity.Licensing.Client" -type f | head -n 1)
           echo "Licensing Client: [$LIC_CLIENT]"
+          if [ -z "$LIC_CLIENT" ]; then
+            echo "ERROR: Unity.Licensing.Client not found inside $UNITY_APP"
+            exit 1
+          fi
           "$LIC_CLIENT" --activate-all --include-personal --username "$UNITY_EMAIL" --password "$UNITY_PASSWORD"
 
           UNITY_BIN="${UNITY_APP}/Contents/MacOS/Unity"
