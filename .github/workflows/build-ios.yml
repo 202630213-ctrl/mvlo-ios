@@ -760,7 +760,7 @@ jobs:
           }
           EOF
 
-      - name: Install Unity, Activate License, and Build Xcode Project
+     - name: Install Unity, Activate License, and Build Xcode Project
         env:
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
@@ -770,14 +770,23 @@ jobs:
           UNITY_CHANGESET=$(grep m_EditorVersionWithRevision: ProjectSettings/ProjectVersion.txt | sed -E 's/.*\(([^)]+)\).*/\1/' | tr -d '\r')
           echo "Detected Unity Version: [$UNITY_VERSION], Changeset: [$UNITY_CHANGESET]"
 
-          brew install --cask unity-hub
-          HUB="/Applications/Unity Hub.app/Contents/MacOS/Unity Hub"
-          "$HUB" -- --headless install --version "$UNITY_VERSION" --changeset "$UNITY_CHANGESET" --module ios --cm
+          BASE_URL="https://download.unity3d.com/download_unity/${UNITY_CHANGESET}"
+          echo "Downloading Unity Editor ($UNITY_VERSION) and iOS Support..."
+          curl -fL --retry 3 "${BASE_URL}/MacEditorInstaller/Unity-${UNITY_VERSION}.pkg" -o /tmp/Unity.pkg \
+            || curl -fL --retry 3 "${BASE_URL}/MacEditorInstaller/Unity.pkg" -o /tmp/Unity.pkg
+          curl -fL --retry 3 "${BASE_URL}/MacEditorTargetInstaller/UnitySetup-iOS-Support-for-Editor-${UNITY_VERSION}.pkg" -o /tmp/Unity-iOS.pkg
 
-          LIC_CLIENT="/Applications/Unity/Hub/Editor/$UNITY_VERSION/Unity.app/Contents/Helpers/UnityLicensingClient.app/Contents/MacOS/Unity.Licensing.Client"
+          echo "Installing packages..."
+          sudo installer -pkg /tmp/Unity.pkg -target /
+          sudo installer -pkg /tmp/Unity-iOS.pkg -target /
+          rm -f /tmp/Unity.pkg /tmp/Unity-iOS.pkg
+
+          UNITY_APP="/Applications/Unity/Unity.app"
+          LIC_CLIENT=$(find "$UNITY_APP" -name "Unity.Licensing.Client" -type f | head -n 1)
+          echo "Licensing Client: [$LIC_CLIENT]"
           "$LIC_CLIENT" --activate-all --include-personal --username "$UNITY_EMAIL" --password "$UNITY_PASSWORD"
 
-          UNITY_BIN="/Applications/Unity/Hub/Editor/$UNITY_VERSION/Unity.app/Contents/MacOS/Unity"
+          UNITY_BIN="${UNITY_APP}/Contents/MacOS/Unity"
           UNITY_LOG="/tmp/unity_build.log"
           set +e
           "$UNITY_BIN" -batchmode -nographics -quit \
