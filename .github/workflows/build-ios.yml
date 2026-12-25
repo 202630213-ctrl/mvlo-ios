@@ -38,12 +38,13 @@ jobs:
 
           public static class TouchLayoutConfig
           {
-              public static readonly Vector2 StickPos = new Vector2(360f, 280f);
-              public static readonly float StickRadius = 68f;
-              public static readonly Vector2 EscPos = new Vector2(-110f, -110f);
-              public static readonly Vector2 TPos = new Vector2(-170f, 360f);
-              public static readonly Vector2 APos = new Vector2(-335f, 210f);
-              public static readonly Vector2 BPos = new Vector2(-150f, 120f);
+              // 1920x1080 그림판 좌표 기준 (모든 버튼 pivot = 0.5, 0.5 중심 정렬)
+              public static readonly Vector2 StickPos = new Vector2(361f, 306f);     // 좌하단 (0, 0) -> Paint (361, 774)
+              public static readonly float StickRadius = 72f;
+              public static readonly Vector2 EscPos   = new Vector2(-560f, -162f); // 우상단 (1, 1) -> Paint (1360, 162)
+              public static readonly Vector2 TPos     = new Vector2(-390f, -342f); // 우상단 (1, 1) -> Paint (1530, 342)
+              public static readonly Vector2 APos     = new Vector2(-170f, -236f); // 우상단 (1, 1) -> Paint (1750, 236)
+              public static readonly Vector2 BPos     = new Vector2(-173f, 306f);  // 우하단 (1, 0) -> Paint (1747, 774)
           }
 
           public static class TouchKeyEmulatorState
@@ -263,7 +264,7 @@ jobs:
               public RectTransform area;
               public RectTransform knob;
               public Image knobImage;
-              public float radius = 68f;
+              public float radius = 72f;
               private int _activePointerId = int.MinValue;
 
               public void OnPointerDown(PointerEventData eventData)
@@ -348,6 +349,42 @@ jobs:
                   _activePointerId = int.MinValue;
                   if (feedbackImage != null) feedbackImage.color = Color.white;
                   TouchKeyEmulatorState.SetKey(mappedKey, false);
+              }
+          }
+
+          public class SafeAreaFitter : MonoBehaviour
+          {
+              private RectTransform _rt;
+              private Rect _lastSafe;
+              private int _lastW;
+              private int _lastH;
+
+              private void Awake()
+              {
+                  _rt = GetComponent<RectTransform>();
+                  Apply();
+              }
+
+              private void Update()
+              {
+                  if (Screen.safeArea != _lastSafe || Screen.width != _lastW || Screen.height != _lastH)
+                  {
+                      Apply();
+                  }
+              }
+
+              private void Apply()
+              {
+                  if (_rt == null || Screen.width <= 0 || Screen.height <= 0) return;
+                  Rect safe = Screen.safeArea;
+                  _lastSafe = safe;
+                  _lastW = Screen.width;
+                  _lastH = Screen.height;
+
+                  _rt.anchorMin = new Vector2(safe.xMin / Screen.width, safe.yMin / Screen.height);
+                  _rt.anchorMax = new Vector2(safe.xMax / Screen.width, safe.yMax / Screen.height);
+                  _rt.offsetMin = Vector2.zero;
+                  _rt.offsetMax = Vector2.zero;
               }
           }
 
@@ -538,9 +575,18 @@ jobs:
 
                   canvasGo.AddComponent<GraphicRaycaster>();
 
-                  var stickRt = CreateRingButton(canvasGo.transform, "Stick_WASD", "", new Vector2(280, 280),
-                      new Vector2(0f, 0f), TouchLayoutConfig.StickPos, out _);
-                  stickRt.pivot = new Vector2(0.5f, 0.5f);
+                  // SafeArea 루트 (홈버튼 16:9는 풀화면 1920x1080 그대로, Face ID는 노치 자동 회피)
+                  var safeGo = new GameObject("SafeAreaRoot");
+                  safeGo.transform.SetParent(canvasGo.transform, false);
+                  var safeRt = safeGo.AddComponent<RectTransform>();
+                  safeRt.anchorMin = Vector2.zero;
+                  safeRt.anchorMax = Vector2.one;
+                  safeRt.offsetMin = Vector2.zero;
+                  safeRt.offsetMax = Vector2.zero;
+                  safeGo.AddComponent<SafeAreaFitter>();
+
+                  var stickRt = CreateRingButton(safeGo.transform, "Stick_WASD", "", new Vector2(260, 260),
+                      new Vector2(0f, 0f), TouchLayoutConfig.StickPos, out _, 72);
                   var stickImg = stickRt.GetComponent<Image>();
                   stickImg.color = new Color(0f, 0f, 0f, 0.85f);
 
@@ -549,7 +595,7 @@ jobs:
                   var knobRt = knobGo.AddComponent<RectTransform>();
                   knobRt.anchorMin = knobRt.anchorMax = knobRt.pivot = new Vector2(0.5f, 0.5f);
                   knobRt.anchoredPosition = Vector2.zero;
-                  knobRt.sizeDelta = new Vector2(105, 105);
+                  knobRt.sizeDelta = new Vector2(100, 100);
                   var knobImg = knobGo.AddComponent<Image>();
                   knobImg.color = Color.black;
                   knobImg.raycastTarget = false;
@@ -560,26 +606,26 @@ jobs:
                   stickComp.knobImage = knobImg;
                   stickComp.radius = TouchLayoutConfig.StickRadius;
 
-                  var escRt = CreateRingButton(canvasGo.transform, "Btn_ESC", "≡", new Vector2(190, 190),
-                      new Vector2(1f, 1f), TouchLayoutConfig.EscPos, out var escInner);
+                  var escRt = CreateRingButton(safeGo.transform, "Btn_ESC", "≡", new Vector2(135, 135),
+                      new Vector2(1f, 1f), TouchLayoutConfig.EscPos, out var escInner, 64);
                   var escComp = escRt.gameObject.AddComponent<PixelKeyButton>();
                   escComp.mappedKey = KeyCode.Escape;
                   escComp.feedbackImage = escInner;
 
-                  var tRt = CreateRingButton(canvasGo.transform, "Btn_T", "T", new Vector2(175, 175),
-                      new Vector2(1f, 0f), TouchLayoutConfig.TPos, out var tInner);
+                  var tRt = CreateRingButton(safeGo.transform, "Btn_T", "T", new Vector2(150, 150),
+                      new Vector2(1f, 1f), TouchLayoutConfig.TPos, out var tInner, 70);
                   var tComp = tRt.gameObject.AddComponent<PixelKeyButton>();
                   tComp.mappedKey = KeyCode.T;
                   tComp.feedbackImage = tInner;
 
-                  var aRt = CreateRingButton(canvasGo.transform, "Btn_A_Shift", "A", new Vector2(180, 180),
-                      new Vector2(1f, 0f), TouchLayoutConfig.APos, out var aInner);
+                  var aRt = CreateRingButton(safeGo.transform, "Btn_A_Shift", "A", new Vector2(165, 165),
+                      new Vector2(1f, 1f), TouchLayoutConfig.APos, out var aInner, 76);
                   var aComp = aRt.gameObject.AddComponent<PixelKeyButton>();
                   aComp.mappedKey = KeyCode.LeftShift;
                   aComp.feedbackImage = aInner;
 
-                  var bRt = CreateRingButton(canvasGo.transform, "Btn_B_Space", "B", new Vector2(180, 180),
-                      new Vector2(1f, 0f), TouchLayoutConfig.BPos, out var bInner);
+                  var bRt = CreateRingButton(safeGo.transform, "Btn_B_Space", "B", new Vector2(165, 165),
+                      new Vector2(1f, 0f), TouchLayoutConfig.BPos, out var bInner, 76);
                   var bComp = bRt.gameObject.AddComponent<PixelKeyButton>();
                   bComp.mappedKey = KeyCode.Space;
                   bComp.feedbackImage = bInner;
@@ -590,12 +636,13 @@ jobs:
               }
 
               private static RectTransform CreateRingButton(Transform parent, string name, string label,
-                  Vector2 size, Vector2 anchor, Vector2 pos, out Image innerImg)
+                  Vector2 size, Vector2 anchor, Vector2 pos, out Image innerImg, int fontSize = 72)
               {
                   var outer = new GameObject(name);
                   outer.transform.SetParent(parent, false);
                   var outerRt = outer.AddComponent<RectTransform>();
-                  outerRt.anchorMin = outerRt.anchorMax = outerRt.pivot = anchor;
+                  outerRt.anchorMin = outerRt.anchorMax = anchor;
+                  outerRt.pivot = new Vector2(0.5f, 0.5f);
                   outerRt.anchoredPosition = pos;
                   outerRt.sizeDelta = size;
 
@@ -622,7 +669,7 @@ jobs:
                       txt.text = label;
                       txt.alignment = TextAnchor.MiddleCenter;
                       txt.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-                      txt.fontSize = 84;
+                      txt.fontSize = fontSize;
                       txt.fontStyle = FontStyle.Bold;
                       txt.color = Color.black;
                       txt.raycastTarget = false;
@@ -700,6 +747,9 @@ jobs:
           {
               public static void BuildiOS()
               {
+                  PlayerSettings.iOS.hideHomeButton = false;
+                  PlayerSettings.iOS.deferSystemGesturesMode = UnityEngine.iOS.SystemGestureDeferMode.All;
+
                   var scenes = EditorBuildSettings.scenes
                       .Where(s => s.enabled)
                       .Select(s => s.path)
