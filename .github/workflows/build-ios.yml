@@ -781,8 +781,23 @@ jobs:
           sudo installer -pkg /tmp/Unity-iOS.pkg -target /
           rm -f /tmp/Unity.pkg /tmp/Unity-iOS.pkg
 
-          UNITY_APP="/Applications/Unity/Unity.app"
-          LIC_CLIENT=$(find "$UNITY_APP" -name "Unity.Licensing.Client" -type f | head -n 1)
+          UNITY_APP=$(find /Applications -maxdepth 6 -name "Unity.app" -type d 2>/dev/null | head -n 1)
+          echo "Found Unity App: [$UNITY_APP]"
+          if [ -z "$UNITY_APP" ]; then
+            echo "ERROR: Unity.app not found under /Applications"
+            ls -la /Applications /Applications/Unity 2>/dev/null || true
+            exit 1
+          fi
+
+          UNITY_DIR=$(dirname "$UNITY_APP")
+          IOS_SUPPORT=$(find /Applications/Unity -maxdepth 6 -name "iOSSupport" -type d 2>/dev/null | head -n 1)
+          if [ -n "$IOS_SUPPORT" ] && [ ! -d "$UNITY_DIR/PlaybackEngines/iOSSupport" ]; then
+            echo "Linking iOSSupport ($IOS_SUPPORT) into $UNITY_DIR/PlaybackEngines..."
+            sudo mkdir -p "$UNITY_DIR/PlaybackEngines"
+            sudo ln -s "$IOS_SUPPORT" "$UNITY_DIR/PlaybackEngines/iOSSupport"
+          fi
+
+          LIC_CLIENT=$(find "$UNITY_APP" -name "Unity.Licensing.Client" -type f 2>/dev/null | head -n 1)
           echo "Licensing Client: [$LIC_CLIENT]"
           if [ -z "$LIC_CLIENT" ]; then
             echo "ERROR: Unity.Licensing.Client not found inside $UNITY_APP"
